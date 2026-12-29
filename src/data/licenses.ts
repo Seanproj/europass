@@ -15,6 +15,7 @@ export const LICENSES: License[] = [
   { name: 'flag-icons', license: 'MIT', url: 'https://github.com/lipis/flag-icons' },
   { name: 'Supabase JS', license: 'MIT', url: 'https://github.com/supabase/supabase-js' },
   { name: 'fflate', license: 'MIT', url: 'https://github.com/101arrowz/fflate' },
+  { name: 'h264-mp4-encoder', license: 'MIT', url: 'https://github.com/TrevorSundberg/h264-mp4-encoder' },
   { name: 'exifr', license: 'MIT', url: 'https://github.com/MikeKovarik/exifr' },
   { name: 'es-hangul', license: 'MIT', url: 'https://github.com/toss/es-hangul' },
   { name: 'Pretendard', license: 'OFL-1.1', url: 'https://github.com/orioncactus/pretendard' },

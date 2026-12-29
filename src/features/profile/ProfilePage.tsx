@@ -1,3 +1,4 @@
+import { StoryButton } from '../stories/StoryButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { motion } from 'motion/react';
@@ -171,6 +172,7 @@ export function ProfilePage() {
         <Passport data={book} pages={pages} />
         <Badges states={badges} />
         <Timeline months={months} />
+        <StoryButton />
         <Settings profile={profile} visitCount={visits.length} onEditProfile={() => setEditing(true)} />
       </div>
       <ScoreDialog open={scoreOpen} score={score} onClose={() => setScoreOpen(false)} />

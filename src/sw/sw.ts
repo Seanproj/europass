@@ -38,6 +38,15 @@ registerRoute(
   }),
 );
 
+// 영상 소재는 처음 사용할 때만 받아 둔다.
+registerRoute(
+  ({ url }) => url.origin === self.location.origin && /\/stories\/[\w-]+\.(webp|aac)$/.test(url.pathname),
+  new StaleWhileRevalidate({
+    cacheName: 'story-assets',
+    plugins: [new CacheableResponsePlugin({ statuses: [200] })],
+  }),
+);
+
 // Pretendard 동적 서브셋: 파일 이름에 해시가 있어 한 번 받으면 바뀌지 않는다
 registerRoute(
   ({ request, url }) => request.destination === 'font' && url.origin === self.location.origin,

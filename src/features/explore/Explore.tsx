@@ -1,3 +1,4 @@
+import { StoryButton } from '../stories/StoryButton';
 import { Reminder } from './Reminder';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -170,6 +171,7 @@ export default function Explore() {
             도시 보기
           </button>
         </div>
+        <StoryButton first={id} />
       </>
     );
   }
@@ -274,6 +276,7 @@ export default function Explore() {
                       </div>
                       <ChevronRight />
                     </button>
+                    <StoryButton />
                     <Shortcuts g={g} open={change} />
                     <p className={s.note}>
                       월드컵 우승과 퀴즈 정답으로 카드를 모아요. 탐험은 실제 방문 도장과 여권 점수에 영향을
