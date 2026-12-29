@@ -41,7 +41,7 @@ export default defineConfig({
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'],
         // Pretendard 한글 조각(약 3MB)은 쓰일 때 캐시. 분석 리포트는 제외
-        globIgnores: ['**/PretendardVariable*.woff2', 'stats.html'],
+        globIgnores: ['**/PretendardVariable*.woff2', 'stats.html', 'stories/**'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       },
     }),

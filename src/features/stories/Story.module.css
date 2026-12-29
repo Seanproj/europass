@@ -1,0 +1,172 @@
+button.launch.launch {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  margin: var(--sp-3) 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  color: var(--text);
+  background: var(--surface);
+  font: 650 var(--fs-body) var(--font);
+  cursor: pointer;
+}
+.launch span {
+  flex: 1;
+}
+.launch small,
+.edit small {
+  display: block;
+  color: var(--text-2);
+  font: 500 13px/1.45 var(--font);
+}
+.launch small {
+  margin-top: var(--sp-1);
+}
+.launch > svg:first-child {
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: var(--sp-3);
+  padding: var(--sp-2);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.edit,
+.result,
+.stop,
+.styles,
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.edit {
+  margin: 0;
+  padding: 0;
+  border: none;
+  gap: var(--sp-3);
+  word-break: keep-all;
+}
+.top {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-3);
+}
+.styles button {
+  flex: 1;
+  cursor: pointer;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid transparent;
+  text-align: left;
+  font-size: var(--fs-body);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--sp-3);
+}
+.styles b,
+.sound,
+.row,
+.photos {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.styles button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--surface);
+  color: var(--accent);
+}
+.preview,
+.result {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.preview canvas {
+  width: 100%;
+  max-width: 178px;
+  aspect-ratio: 9/16;
+  border-radius: var(--sp-3);
+  background: var(--bg);
+}
+.preview input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  height: 32px;
+}
+.empty {
+  margin: auto;
+  line-height: 1.55;
+}
+.stop {
+  border-top: 1px solid var(--line);
+  padding-top: var(--sp-1);
+}
+.row b {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.row button {
+  width: var(--tap);
+  height: var(--tap);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: var(--text);
+}
+.photos {
+  flex-wrap: wrap;
+}
+.photos label {
+  position: relative;
+  overflow: hidden;
+}
+.photos label:focus-within {
+  outline: 2px solid var(--accent);
+}
+.photos input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.sound {
+  min-height: var(--tap);
+}
+.sound input {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+}
+.result video {
+  max-width: 100%;
+  max-height: min(50dvh, 465px);
+  border-radius: var(--r-card);
+  aspect-ratio: 9/16;
+}
+.result p {
+  line-height: 1.55;
+  margin: var(--sp-2);
+}
+.result progress {
+  width: 90%;
+  accent-color: var(--accent);
+}
+@media (max-width: 400px) {
+  .styles button {
+    padding: var(--sp-2);
+  }
+  .styles small {
+    font-size: var(--fs-caption);
+  }
+  .top {
+    gap: var(--sp-2);
+  }
+}
