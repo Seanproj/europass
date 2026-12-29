@@ -250,7 +250,7 @@
 
 .wrapText span {
   font-size: var(--fs-caption);
-  color: var(--text-2);
+  color: var(--text);
 }
 
 /* 좁은 휴대폰: 공유·편집은 아이콘만 (이름과 홈 도시가 한 줄에 들어가게). 글자는 스크린리더용으로 남긴다 */

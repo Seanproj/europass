@@ -79,6 +79,7 @@ export function HomeSheet() {
   if (
     route.kind === 'home' ||
     route.kind === 'profile' ||
+    route.kind === 'explore' ||
     route.kind === 'wrap' ||
     route.kind === 'public' ||
     searchOpen

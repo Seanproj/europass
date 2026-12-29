@@ -158,3 +158,16 @@ describe('백업 zip', () => {
     await expect(importBackup(db, strToU8('hello'))).rejects.toBeInstanceOf(BackupFormatError);
   });
 });
+
+it('탐험 수집품과 찜 백업·전체 삭제·중복 복원, 방문은 만들지 않는다', async () => {
+  const { empty, ids } = await import('../features/explore/game');
+  const state = { ...empty(), cards: ids.slice(0, 2), favorites: ids.slice(2, 3), winners: ids.slice(0, 1) };
+  await db.settings.put({ key: 'explore', value: state });
+  const bytes = await exportBackup(db);
+  await deleteAllData(db);
+  expect(await db.settings.get('explore')).toBeUndefined();
+  await importBackup(db, bytes);
+  await importBackup(db, bytes);
+  expect((await db.settings.get('explore'))?.value).toEqual({ ...state, revision: 2 });
+  expect(await db.visits.count()).toBe(0);
+});

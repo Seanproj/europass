@@ -1,3 +1,4 @@
+import { Compass } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import styles from './App.module.css';
@@ -6,13 +7,14 @@ import { ProgressPill } from '../features/collection/ProgressPill';
 import { HomeSheet } from '../features/collection/HomeSheet';
 import { ProfileButton } from '../features/profile/ProfileButton';
 import { useStats } from '../lib/useStats';
-import { useNavSync } from './nav';
+import { navigate, useNavSync } from './nav';
 import { useUI } from './store';
 import { Toast } from '../components/Toast/Toast';
 import { StampBurst } from '../features/checkin/StampBurst';
 import { Celebration } from '../features/checkin/Celebration';
 
 // 지도(MapLibre 약 1MB)는 따로 불러와 시트와 알약이 먼저 뜨게 한다
+const Explore = lazy(() => import('../features/explore/Explore'));
 const MapView = lazy(() => import('../features/map/MapView').then((m) => ({ default: m.MapView })));
 // 프로필 페이지는 열 때 불러온다
 const ProfilePage = lazy(() =>
@@ -33,7 +35,7 @@ export function App() {
   const route = useUI((s) => s.route);
   const profileOpen = route.kind === 'profile';
   const intro = useUI((s) => s.intro);
-  const pageOpen = profileOpen || route.kind === 'wrap' || intro;
+  const pageOpen = route.kind === 'explore' || profileOpen || route.kind === 'wrap' || intro;
   const sheetFull = useUI((s) => s.sheetSnap === 'full');
   const mapStarted = useMapStart();
   return (
@@ -54,6 +56,10 @@ export function App() {
             {route.kind !== 'public' && (
               <header className={styles.top}>
                 <ProgressPill cities={stats.cities} countries={stats.countries} />
+                <button className={styles.explore} onClick={() => navigate({ kind: 'explore' })}>
+                  <Compass size={18} aria-hidden />
+                  탐험
+                </button>
                 <ProfileButton />
               </header>
             )}
@@ -68,6 +74,7 @@ export function App() {
         </div>
         <Suspense fallback={null}>
           <AnimatePresence>
+            {route.kind === 'explore' && <Explore key="explore" />}
             {profileOpen && <ProfilePage key="profile" />}
             {route.kind === 'wrap' && <WrapPage key="wrap" year={route.year} />}
             {intro && <PassportIntro key="intro" />}

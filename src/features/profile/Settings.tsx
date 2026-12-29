@@ -1,3 +1,4 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronRight,
@@ -73,6 +74,7 @@ export function Settings({
   }, [visitCount]);
   const full = !!usage && usage.ratio >= STORAGE_WARN_RATIO;
   const [sheet, setSheet] = useState<Sheet>(null);
+  const hasGame = useLiveQuery(() => db.settings.get('explore'), []);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const toast = (message: string) => useUI.getState().showToast({ message });
@@ -210,7 +212,7 @@ export function Settings({
         <Row
           icon={<Download />}
           label="백업 내보내기"
-          hint="사진 포함 zip"
+          hint="사진·탐험 카드·찜·우승 기록 포함 zip"
           onClick={doExport}
           disabled={busy}
         />
@@ -242,7 +244,7 @@ export function Settings({
           label="모든 기록 삭제"
           danger
           onClick={() => setSheet('delete')}
-          disabled={busy || visitCount === 0}
+          disabled={busy || (visitCount === 0 && !hasGame)}
         />
       </ul>
       <input
@@ -287,8 +289,8 @@ export function Settings({
         }
       >
         <p className={ui.text}>
-          방문 기록 <b>{visitCount}개</b>와 메모, 사진이 모두 지워지고 되돌릴 수 없어요. 먼저 백업을 내보내
-          두세요. 이름과 홈 도시는 그대로 남아요.
+          방문 기록 <b>{visitCount}개</b>와 메모, 사진, 탐험 기록이 모두 지워지고 되돌릴 수 없어요. 먼저
+          백업을 내보내 두세요. 이름과 홈 도시는 그대로 남아요.
           {cloud.user && ' 동기화 중이라 다른 기기와 클라우드에서도 지워져요.'}
         </p>
       </Dialog>

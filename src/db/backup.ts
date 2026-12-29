@@ -1,3 +1,4 @@
+import { empty, ids, type Game, type Collection } from '../features/explore/game';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { removeVisits, type PassportDB } from './db';
 import type { Profile, Visit } from './types';
@@ -46,6 +47,7 @@ export interface BackupV2 {
   version: 2;
   exportedAt: string;
   profile?: Profile;
+  explore?: Collection;
   visits: (Omit<Visit, 'photos'> & { photos: string[] })[];
 }
 
@@ -60,7 +62,11 @@ const MIME = Object.fromEntries(Object.entries(EXT).map(([type, ext]) => [ext, t
 
 /** 모든 기록을 zip 하나로: backup.json + photos/<방문 id>-<순번>.<확장자> */
 export async function exportBackup(db: PassportDB, now = new Date()): Promise<Uint8Array> {
-  const [visits, profile] = await Promise.all([db.visits.toArray(), db.settings.get('profile')]);
+  const [visits, profile, explore] = await Promise.all([
+    db.visits.toArray(),
+    db.settings.get('profile'),
+    db.settings.get('explore'),
+  ]);
   const files: Zippable = {};
   const manifest: BackupV2 = {
     app: 'euro-passport',
@@ -69,6 +75,10 @@ export async function exportBackup(db: PassportDB, now = new Date()): Promise<Ui
     ...(profile ? { profile: profile.value as Profile } : {}),
     visits: [],
   };
+  if (explore) {
+    const { cards, favorites, winners } = explore.value as Game;
+    manifest.explore = { cards, favorites, winners };
+  }
   for (const v of visits) {
     const names: string[] = [];
     for (const [i, blob] of v.photos.entries()) {
@@ -154,6 +164,18 @@ export async function importBackup(db: PassportDB, bytes: Uint8Array): Promise<I
   if (data.profile && !(await db.settings.get('profile'))) {
     await db.settings.put({ key: 'profile', value: data.profile });
   }
+  const progress = data.explore;
+  if (progress)
+    await db.transaction('rw', db.settings, async () => {
+      const state = ((await db.settings.get('explore'))?.value as Game | undefined) ?? empty();
+      for (const key of ['cards', 'favorites', 'winners'] as const) {
+        const incoming = progress[key];
+        if (Array.isArray(incoming))
+          state[key] = [...new Set([...state[key], ...incoming.filter((id) => ids.includes(id))])];
+      }
+      state.revision++;
+      await db.settings.put({ key: 'explore', value: state });
+    });
   return { ...result, format: 'v1' };
 }
 
@@ -170,5 +192,6 @@ export async function deleteAllData(db: PassportDB): Promise<void> {
     // 새로 시작하면 배지와 기념도 다시 알린다
     await db.settings.put({ key: 'badgesSeen', value: [] });
     await db.settings.delete('milestonesSeen');
+    await db.settings.delete('explore');
   });
 }
