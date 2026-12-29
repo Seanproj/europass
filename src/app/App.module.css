@@ -24,3 +24,30 @@
 .top > * {
   pointer-events: auto;
 }
+.explore {
+  border: none;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  background: #11584f;
+  color: white;
+  box-shadow: var(--shadow);
+  border-radius: var(--r-pill);
+  height: var(--tap);
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 700;
+  margin-left: auto;
+}
+@media (max-width: 355px) {
+  .top {
+    gap: 4px;
+    left: 8px;
+    right: 8px;
+  }
+  .explore {
+    padding: 0 9px;
+  }
+}
