@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { getCity } from '../../data/cities';
 import { LockKeyhole, Sparkles, ChevronRight, ChartNoAxesColumn } from 'lucide-react';
 import { themes, type Game } from './game';
@@ -29,7 +30,10 @@ export function Rare({ g, show }: { g: Game; show: (id: string) => void }) {
   const all = editions(g);
   return (
     <>
-      <p>기록이 쌓이면 특별판이 열려요. 일반 카드와 따로 모으며 기간 제한은 없어요.</p>
+      <p>
+        기록이 쌓이면 특별판이 열려요. 일반 카드와 따로 모으며 기간 제한은 없어요. 월드컵에서 우승 도시를
+        늘리거나 미수집 도시 퀴즈로 새 나라와 카드를 모아 보세요.
+      </p>
       <div className={s.grid}>
         {all.map((e) => (
           <button key={e.id} className={s.foil} disabled={!e.unlocked} onClick={() => show(e.id)}>
@@ -50,8 +54,19 @@ export function Rare({ g, show }: { g: Game; show: (id: string) => void }) {
     </>
   );
 }
-export function Taste({ g, show, play }: { g: Game; show: (id: string) => void; play: () => void }) {
-  const t = taste(g);
+export function Taste({
+  g,
+  show,
+  play,
+  day,
+}: {
+  day: string;
+  g: Game;
+  show: (id: string) => void;
+  play: () => void;
+}) {
+  const [batch, setBatch] = useState(0);
+  const t = taste(g, day, batch);
   return (
     <>
       <div className={s.analysis}>
@@ -86,7 +101,10 @@ export function Taste({ g, show, play }: { g: Game; show: (id: string) => void; 
       {t.suggestions.length > 0 && (
         <>
           <h2>다음에 가볼 만한 곳</h2>
-          <p>가장 높은 점수의 테마에서 아직 찜하거나 우승하지 않은 도시를 골랐어요.</p>
+          <p>
+            매주 월요일 내 취향에 맞는 도시를 추천해요. 찜과 우승 도시는 빼고 미수집 도시와 다양한 나라를
+            우선해요.
+          </p>
           {t.suggestions.map((c) => (
             <button key={c.id} className={s.theme} onClick={() => show(c.id)}>
               <Scene id={c.id} />
@@ -94,11 +112,18 @@ export function Taste({ g, show, play }: { g: Game; show: (id: string) => void; 
                 <b>
                   {c.name.ko} · {themes[styleOf(c.id)]}
                 </b>
-                <p>{landmark(c.id)[1]}</p>
+                <p>
+                  {landmark(c.id)[1]} · {g.cards.includes(c.id) ? '소장 중' : '미수집'}
+                </p>
               </div>
               <ChevronRight />
             </button>
           ))}
+          {t.more && (
+            <button className={s.secondary} onClick={() => setBatch(batch + 1)}>
+              다른 추천 보기
+            </button>
+          )}
         </>
       )}
       <button className={s.primary} onClick={play}>

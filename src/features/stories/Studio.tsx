@@ -13,7 +13,7 @@ import { buildIndex, searchCities } from '../checkin/search';
 import { shareOrDownload, canShareFiles } from '../share/share';
 import { historyStops, summary, styles, suggestions, art, type Story, type Stop, type Style } from './story';
 import { paint } from './paint';
-import { exportVideo, pictures } from './video';
+import { exportVideo, pictures, EffectError } from './video';
 import s from './Story.module.css';
 
 type Props = { first?: string; close: () => void };
@@ -41,21 +41,40 @@ export default function Studio({ first, close }: Props) {
 function Preview({ story, images }: { story: Story; images: HTMLImageElement[] }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [playing, setPlaying] = useState(false);
+  const position = useRef(5.5);
   const [pos, setPos] = useState(5.5);
   useEffect(() => {
     const ctx = canvas.current!.getContext('2d')!;
     let frame = 0,
       stopped = false;
-    const start = performance.now();
+    let start = performance.now();
+    let previous = start - 50;
     function draw(now: number) {
       if (stopped) return;
-      const sec = playing ? ((now - start) / 1000) % 15 : pos;
+      if (playing && now - previous < 1000 / 24) {
+        frame = requestAnimationFrame(draw);
+        return;
+      }
+      previous = now;
+      const sec = playing ? (position.current + (now - start) / 1000) % 15 : pos;
+      start = now;
+      position.current = sec;
       paint(ctx, story, images, sec);
       if (playing) frame = requestAnimationFrame(draw);
     }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!playing || stopped) return;
+      cancelAnimationFrame(frame);
+      if (entry?.isIntersecting) {
+        start = performance.now();
+        frame = requestAnimationFrame(draw);
+      }
+    });
+    observer.observe(canvas.current!);
     draw(start);
     if (!playing) void document.fonts.ready.then(() => draw(start));
     return () => {
+      observer.disconnect();
       stopped = true;
       cancelAnimationFrame(frame);
     };
@@ -63,14 +82,33 @@ function Preview({ story, images }: { story: Story; images: HTMLImageElement[] }
   return (
     <div className={s.preview}>
       <canvas width={720} height={1280} ref={canvas} aria-label="여행 영상 미리보기" />
-      <button type="button" className={ui.button} onClick={() => setPlaying(!playing)}>
-        {playing ? <Pause size={17} /> : <Play size={17} />} {playing ? '정지' : '처음부터 보기'}
+      <button
+        type="button"
+        className={ui.button}
+        onClick={() => {
+          if (playing) setPos(position.current);
+          setPlaying(!playing);
+        }}
+      >
+        {playing ? <Pause size={17} /> : <Play size={17} />} {playing ? '정지' : '재생'}
       </button>
+      {!playing && (
+        <button
+          type="button"
+          className={ui.button}
+          onClick={() => {
+            position.current = 0;
+            setPlaying(true);
+          }}
+        >
+          처음부터 보기
+        </button>
+      )}
       {!playing && (
         <input
           type="range"
-          min="0.4"
-          max="14.6"
+          min="0"
+          max="15"
           step=".1"
           aria-label="미리보기 시간"
           value={pos}
@@ -158,13 +196,38 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
     [url],
   );
   const images = ready && assets?.key === key ? assets.images : undefined;
+  const [dirty, setDirty] = useState(false);
+  const guard = dirty || progress !== undefined;
+  const promptText = '화면을 닫으면 편집 중인 영상이 사라져요. 닫을까요?';
+  useEffect(() => {
+    if (!guard) return;
+    const url = location.href;
+    const depth = window.history.state?.depth ?? 0;
+    function back(event: PopStateEvent) {
+      if (location.href === url || window.confirm(promptText)) return;
+      event.stopImmediatePropagation();
+      window.history.go((event.state?.depth ?? 0) < depth ? 1 : -1);
+    }
+    function unload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener('popstate', back, true);
+    window.addEventListener('beforeunload', unload);
+    return () => {
+      window.removeEventListener('popstate', back, true);
+      window.removeEventListener('beforeunload', unload);
+    };
+  }, [guard]);
   function change(next: Stop[]) {
+    setDirty(true);
     setStops(next);
     setError('');
     setAssets(undefined);
     setFailed(false);
   }
   function update(i: number, values: Partial<Stop>) {
+    setDirty(true);
     const next = stops.map((a, k) => (i === k ? { ...a, ...values } : a));
     if ('photo' in values) change(next);
     else setStops(next);
@@ -174,22 +237,28 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
     setError('');
     try {
       const img = await createImageBitmap(blob);
-      const canvas = document.createElement('canvas'),
-        scale = Math.min(1, 1920 / Math.max(img.width, img.height));
-      canvas.width = Math.max(1, Math.round(img.width * scale));
-      canvas.height = Math.max(1, Math.round(img.height * scale));
-      canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
-      img.close();
-      const jpg = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.91));
-      if (!jpg) throw Error();
-      update(i, { photo: jpg });
+      try {
+        const canvas = document.createElement('canvas'),
+          scale = Math.min(1, 1920 / Math.max(img.width, img.height));
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        const jpg = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.91));
+        if (!jpg) throw Error();
+        update(i, { photo: jpg });
+      } finally {
+        img.close();
+      }
     } catch {
       setError('이 사진을 읽지 못했어요. JPG 또는 PNG로 다시 선택해 주세요.');
     } finally {
       setLoading(false);
     }
   }
-  async function make() {
+  const [missingSound, setMissingSound] = useState(false);
+  async function make(withSound = sound) {
+    setMissingSound(false);
     if (!images || job.current) return;
     const controller = new AbortController();
     job.current = controller;
@@ -197,12 +266,17 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
     setError('');
     setNotice('');
     try {
-      const result = await exportVideo(story, images, sound, controller.signal, setProgress, hd);
+      const result = await exportVideo(story, images, withSound, controller.signal, setProgress, hd);
       if (!controller.signal.aborted) {
         setUrl(URL.createObjectURL(result));
         setFile(result);
       }
-    } catch {
+    } catch (e) {
+      if (!controller.signal.aborted && e instanceof EffectError) {
+        setMissingSound(true);
+        setError('효과음을 불러오지 못했어요.');
+        return;
+      }
       if (!controller.signal.aborted)
         setError('영상을 만들지 못했어요. 연결을 확인하고 고화질이나 효과음을 끈 뒤 다시 시도해 주세요.');
     } finally {
@@ -228,7 +302,12 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
       >
         다시 편집
       </button>
-      <a href={url} download={file.name} className={ui.primary}>
+      <a
+        href={url}
+        download={file.name}
+        onClick={() => setNotice('MP4 다운로드를 요청했어요.')}
+        className={ui.primary}
+      >
         <Download size={18} />
         MP4 저장
       </a>
@@ -237,7 +316,7 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
           className={ui.primary}
           onClick={async () => {
             const result = await shareOrDownload(file, file.name, title || '나의 여행');
-            if (result === 'downloaded') setNotice('공유 대신 MP4 파일을 저장했어요.');
+            if (result === 'downloaded') setNotice('MP4 다운로드를 요청했어요.');
           }}
         >
           <Share2 size={18} />
@@ -250,7 +329,7 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
       만들기 취소
     </button>
   ) : (
-    <button className={ui.primary} disabled={!images || loading || failed} onClick={make}>
+    <button className={ui.primary} disabled={!images || loading || failed} onClick={() => void make()}>
       <Film size={18} />
       15초 영상 만들기
     </button>
@@ -259,7 +338,9 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
     <Dialog
       open
       title={file ? '내 여행 영상' : progress !== undefined ? '영상 만드는 중' : '나만의 여행 영상'}
-      onClose={close}
+      onClose={() => {
+        if (!guard || window.confirm(promptText)) close();
+      }}
       footer={actions}
     >
       {file ? (
@@ -270,15 +351,31 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
               ? '공유 목록에서 Instagram 또는 Threads를 선택하세요. 앱이 보이지 않으면 파일을 저장한 뒤 올려 주세요.'
               : 'MP4를 저장한 뒤 Instagram 또는 Threads에서 새 게시물을 열고 영상을 선택하세요.'}
           </p>
+          <details>
+            <summary>영상 장면 확인 · {stops.length}곳</summary>
+            {stops.map((stop, i) => (
+              <p key={i}>
+                {i + 1}. {stop.city.name.ko} {stop.date} {stop.caption}{' '}
+                {film && stop.photo ? '· 사진 포함' : ''}
+              </p>
+            ))}
+          </details>
           <small role="status">{notice}</small>
         </div>
       ) : progress !== undefined ? (
         <div className={s.result}>
-          <progress value={progress} max={100} />
+          <progress aria-label="영상 생성 진행률" value={progress} max={100} />
           <p role="status">{progress}% · 이 화면을 열어 두세요.</p>
         </div>
       ) : (
-        <fieldset disabled={loading} className={s.edit}>
+        <fieldset
+          onChangeCapture={(e) => {
+            if (!(e.target instanceof HTMLInputElement) || !['range', 'search'].includes(e.target.type))
+              setDirty(true);
+          }}
+          disabled={loading}
+          className={s.edit}
+        >
           <div className={s.top}>
             <div ref={postcards} hidden>
               {!wrap &&
@@ -299,6 +396,7 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
                   aria-pressed={style === k}
                   onClick={() => {
                     if (style === k) return;
+                    setDirty(true);
                     setStyle(k);
                     search('');
                     setError('');
@@ -372,8 +470,9 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
                   : '최근 방문 도시부터 담았어요. 도시를 바꿔도 여권 기록은 그대로예요.'}{' '}
                 {full ? '바꾸려면 도시를 먼저 빼세요.' : '순서대로 재생됩니다.'}
               </small>
-              {stops.map(({ city, caption, photo: chosen, date }, i) => {
-                const existing = visits.find((v) => v.cityId === city.id && v.photos.length)?.photos[0];
+              {stops.map(({ city, caption, photo: chosen, date, visitId }, i) => {
+                const days = history.filter((h) => h.city.id === city.id);
+                const existing = visits.find((v) => v.id === visitId)?.photos[0];
                 return (
                   <div className={s.stop} key={city.id}>
                     <div className={s.row}>
@@ -401,6 +500,24 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
                         <X size={18} />
                       </button>
                     </div>
+                    {film && days.length > 1 && (
+                      <select
+                        className={ui.input}
+                        aria-label={city.name.ko + ' 방문일'}
+                        value={visitId}
+                        onChange={(e) => {
+                          const visit = days.find((h) => h.visitId === e.target.value);
+                          if (visit)
+                            update(i, { visitId: visit.visitId, date: visit.date, photo: undefined });
+                        }}
+                      >
+                        {days.map((h, n) => (
+                          <option key={h.visitId} value={h.visitId}>
+                            {h.date} · 방문 {n + 1}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <input
                       className={ui.input}
                       aria-label={city.name.ko + ' 자막'}
@@ -459,6 +576,7 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
                             ...stops,
                             {
                               city: getCity(id)!,
+                              visitId: isDream ? undefined : list.get(id)?.visitId,
                               date: isDream ? undefined : list.get(id)?.date,
                               caption: '',
                             },
@@ -493,6 +611,11 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
         </fieldset>
       )}
       {error && <p role="alert">{error}</p>}
+      {missingSound && (
+        <button className={ui.button} disabled={!images || loading} onClick={() => void make(false)}>
+          무음으로 계속
+        </button>
+      )}
     </Dialog>
   );
 }

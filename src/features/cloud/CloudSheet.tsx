@@ -40,7 +40,8 @@ function SignedOut() {
   return (
     <div className={styles.body}>
       <p className={ui.text}>
-        로그인하면 기록과 사진이 다른 기기와 맞춰져요. 로그인하지 않아도 지금처럼 이 기기에 그대로 저장돼요.
+        처음 로그인한 계정에 이 기기의 기록과 사진을 올려요. 로그아웃해도 기기에는 기록이 남아요. 다른 계정은
+        별도 브라우저 프로필을 사용해 주세요.
       </p>
       <button
         type="button"

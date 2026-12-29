@@ -47,17 +47,14 @@ export async function pendingCount(db: PassportDB): Promise<number> {
  * 어느 단계에서 실패해도(오프라인 등) 올리지 못한 변경은 그대로 남아 다음에 다시 올라간다 (= 오프라인 큐)
  */
 export async function syncOnce(db: PassportDB, remote: Remote): Promise<SyncResult> {
-  let state = await readSyncState(db);
-  if (state?.userId !== remote.userId) {
-    // 처음 로그인했거나 다른 계정: 이 기기의 기록을 모두 새로 올리고, 서버 것은 처음부터 받는다
-    await db.transaction('rw', db.visits, db.tombstones, async () => {
-      await db.visits.toCollection().modify((v) => {
-        delete v.syncedAt;
-      });
-      await db.tombstones.clear();
-    });
-    state = { userId: remote.userId, cursor: null, lastSyncAt: 0 };
-  }
+  const state = await db.transaction('rw', db.settings, async () => {
+    const current = await readSyncState(db);
+    if (current && current.userId !== remote.userId) throw new Error('다른 계정의 기록이 있는 브라우저예요.');
+    if (current) return current;
+    const initial: SyncState = { userId: remote.userId, cursor: null, lastSyncAt: 0 };
+    await db.settings.put({ key: 'sync', value: initial });
+    return initial;
+  });
 
   const result: SyncResult = { pushed: 0, pulled: 0, deleted: 0 };
 
@@ -107,14 +104,7 @@ export async function syncOnce(db: PassportDB, remote: Remote): Promise<SyncResu
       });
     }
     await remote.pushVisits(rows);
-    // 올리는 사이에 또 고쳤으면 그대로 남겨 다음에 다시 올린다
-    const sent = new Map(rows.map((r) => [r.id, r.updatedAt]));
-    await db.visits
-      .where('id')
-      .anyOf([...sent.keys()])
-      .modify((v) => {
-        if (v.updatedAt === sent.get(v.id)) v.syncedAt = v.updatedAt;
-      });
+    // 서버에서 같은 버전을 다시 확인한 뒤에만 applyRemote에서 syncedAt을 표시한다.
     result.pushed += rows.length;
   }
 
@@ -205,9 +195,4 @@ async function applyRemote(
     await db.visits.put(next);
   });
   return 'pulled';
-}
-
-/** 로그아웃: 동기화 상태만 지운다 (이 기기의 기록은 그대로) */
-export async function forgetSync(db: PassportDB): Promise<void> {
-  await db.settings.delete('sync');
 }

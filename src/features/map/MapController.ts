@@ -61,6 +61,7 @@ export interface MapData {
   regions: Region[];
   bboxes: Record<string, Bbox>;
   flag: FlagCollection;
+  outlines?: import('geojson').FeatureCollection;
 }
 
 export type MapSelection = { kind: 'city'; id: string } | { kind: 'country'; code: string };
@@ -399,8 +400,11 @@ export class MapController {
     const { regions, flag } = this.opts.data;
 
     if (!this.opts.base) {
-      // 타일 없이도 나라 모양은 보이게: 국기 퍼즐 조각을 합쳐 육지로 깐다
-      map.addSource('fallback-land', { type: 'geojson', data: regionsGeoJSON(regions) });
+      // 오프라인에서도 국경과 해안선은 퍼즐 조각과 별개로 표시한다.
+      map.addSource('fallback-land', {
+        type: 'geojson',
+        data: this.opts.data.outlines ?? regionsGeoJSON(regions),
+      });
       map.addLayer({
         id: 'fallback-land',
         type: 'fill',
@@ -420,6 +424,15 @@ export class MapController {
     map.addSource(PUZZLE_SOURCE, { type: 'geojson', data: puzzleSourceData(flag, t.flagBlack) as never });
     map.addSource(PUZZLE_REGIONS_SOURCE, { type: 'geojson', data: regionsGeoJSON(regions) });
     for (const layer of puzzleLayers(t)) map.addLayer(layer as never);
+
+    if (!this.opts.base && this.opts.data.outlines) {
+      map.addLayer({
+        id: 'fallback-outline',
+        type: 'line',
+        source: 'fallback-land',
+        paint: { 'line-color': t.text2, 'line-opacity': 0.66, 'line-width': 1 },
+      });
+    }
 
     // 나라 경계는 국기 퍼즐 위로
     for (const layer of map.getStyle().layers) if (isBoundaryLayer(layer as never)) map.moveLayer(layer.id);

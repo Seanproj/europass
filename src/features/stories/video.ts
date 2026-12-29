@@ -48,6 +48,7 @@ export function attachSound(encoder: AudioInput, data: Uint8Array) {
     i += length;
   }
 }
+export class EffectError extends Error {}
 export async function exportVideo(
   story: Story,
   images: HTMLImageElement[],
@@ -81,9 +82,14 @@ export async function exportVideo(
   });
   try {
     if (sound) {
-      const res = await fetch(base + story.style + '.aac', { signal });
-      if (!res.ok) throw Error('effect');
-      attachSound(encoder, new Uint8Array(await res.arrayBuffer()));
+      try {
+        const res = await fetch(base + story.style + '.aac', { signal });
+        if (!res.ok) throw Error('effect');
+        attachSound(encoder, new Uint8Array(await res.arrayBuffer()));
+      } catch {
+        signal.throwIfAborted();
+        throw new EffectError();
+      }
     }
     for (let frame = 0; frame < 360; frame++) {
       signal.throwIfAborted();

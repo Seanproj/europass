@@ -1,9 +1,10 @@
+import { useUI } from '../app/store';
 import { liveQuery } from 'dexie';
 import { create } from 'zustand';
 import { db } from '../db/db';
 import { loadBackend, type CloudBackend, type CloudUser } from './backend';
 import { cloudEnabled } from './config';
-import { forgetSync, pendingCount, readSyncState, syncOnce } from './sync';
+import { pendingCount, readSyncState, syncOnce } from './sync';
 
 export type CloudStatus = 'off' | 'signedOut' | 'idle' | 'syncing' | 'offline' | 'error';
 
@@ -74,11 +75,17 @@ async function setUser(user: CloudUser | null) {
   const prev = useCloud.getState().user;
   if (user?.id === prev?.id) return;
   if (!user) {
-    await forgetSync(db);
+    // 로그아웃 뒤에도 로컬 기록의 소유자와 동기화 위치를 보존한다.
     useCloud.setState({ user: null, status: 'signedOut', lastSyncAt: null });
     return;
   }
   const state = await readSyncState(db);
+  if (state && state.userId !== user.id) {
+    useCloud.setState({ user: null, status: 'signedOut', lastSyncAt: null });
+    useUI.getState().showToast({ message: '다른 계정은 별도 브라우저 프로필에서 로그인해 주세요.' });
+    await (await loadBackend())?.signOut();
+    return;
+  }
   useCloud.setState({
     user,
     status: 'idle',

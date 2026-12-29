@@ -75,9 +75,9 @@ export function App() {
         </div>
         <Suspense fallback={null}>
           <AnimatePresence>
-            {route.kind === 'explore' && <Explore key="explore" />}
-            {profileOpen && <ProfilePage key="profile" />}
-            {route.kind === 'wrap' && <WrapPage key="wrap" year={route.year} />}
+            {!intro && route.kind === 'explore' && <Explore key="explore" />}
+            {!intro && profileOpen && <ProfilePage key="profile" />}
+            {!intro && route.kind === 'wrap' && <WrapPage key="wrap" year={route.year} />}
             {intro && <PassportIntro key="intro" />}
           </AnimatePresence>
         </Suspense>

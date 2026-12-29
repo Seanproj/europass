@@ -40,7 +40,7 @@ registerRoute(
 
 // 영상 소재는 처음 사용할 때만 받아 둔다.
 registerRoute(
-  ({ url }) => url.origin === self.location.origin && /\/stories\/[\w-]+\.(webp|aac)$/.test(url.pathname),
+  ({ url }) => url.origin === self.location.origin && /\/stories\/[\w-]+\.webp$/.test(url.pathname),
   new StaleWhileRevalidate({
     cacheName: 'story-assets',
     plugins: [new CacheableResponsePlugin({ statuses: [200] })],

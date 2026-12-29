@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, LocateFixed, Loader2, Search } from 'lucide-react';
 import styles from './PassportIntro.module.css';
+import { navigate } from '../../app/nav';
 import { useUI } from '../../app/store';
 import { Flag } from '../../components/Flag/Flag';
 import { CITIES, COUNTRIES, getCountry } from '../../data/cities';
@@ -108,7 +109,12 @@ export function PassportIntro() {
                   headingRef={headingRef}
                   titleId={titleId}
                   onStamp={(cityId) => finish(() => void checkIn(cityId))}
-                  onSearch={() => finish(() => useUI.getState().setSearchOpen(true))}
+                  onSearch={() =>
+                    finish(() => {
+                      navigate({ kind: 'home' }, { replace: true });
+                      useUI.getState().setSearchOpen(true);
+                    })
+                  }
                   onLater={() => finish()}
                 />
               ) : (

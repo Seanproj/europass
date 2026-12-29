@@ -102,3 +102,30 @@ test('기존 카드 복원 시 희귀 카드 소급, 모바일 목록은 12장�
   await m.getByText(/더 보기/).click();
   await expect(m.getByRole('button', { name: /NO\./ })).toHaveCount(24);
 });
+
+test('오늘의 도전은 새로고침 후 이어지고 일반 퀴즈와 분리된다', async ({ page }) => {
+  await page.goto('/?explore');
+  const btn = (name: RegExp) => page.getByRole('button', { name }).first();
+  await btn(/도시 퀴즈/).click();
+  await page.locator('button[data-result]').first().click();
+  await page.getByText('다음 문제').waitFor();
+  await btn(/^뒤로$/).click();
+  await btn(/오늘의 다섯 도시/).click();
+  for (let n = 1; n <= 5; n++) {
+    await expect(page.getByText(n + ' / 5', { exact: true })).toBeVisible();
+    await page.locator('button[data-result]').first().click();
+    if (n === 1) {
+      await page.getByText('다음 문제').waitFor();
+      await page.reload();
+      await btn(/오늘의 다섯 도시/).click();
+    }
+    await btn(n === 5 ? /탐험 홈으로/ : /다음 문제/).click();
+  }
+  await expect(btn(/오늘의 다섯 도시/)).toContainText('완료');
+  await btn(/도시 퀴즈/).click();
+  await expect(btn(/다음 문제/)).toBeVisible();
+  await btn(/^뒤로$/).click();
+  await btn(/희귀 카드/).click();
+  await btn(/미수집 도시 퀴즈/).click();
+  await expect(page.locator('button[data-result]')).toHaveCount(4);
+});

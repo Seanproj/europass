@@ -24,11 +24,14 @@ import {
   ids,
   places,
   themes,
-  startCup,
+  beginCup,
+  dailyCities,
+  startDaily,
+  startHunt,
+  currentQuiz,
+  playQuiz,
   question,
-  nextQuestion,
   vote,
-  answer,
   type Game,
 } from './game';
 import { Shortcuts, Rare, Taste } from './CollectionExtras';
@@ -37,7 +40,7 @@ import { landmark } from './landmarks';
 import { Scene } from './Scene';
 import s from './Explore.module.css';
 
-type Page = 'home' | 'cup' | 'quiz' | 'cards' | 'taste' | 'rare';
+type Page = 'daily' | 'hunt' | 'home' | 'cup' | 'quiz' | 'cards' | 'taste' | 'rare';
 const tabs = ['탐험 카드', '찜한 도시', '역대 우승'];
 const name = (id: string) => getCity(id)!.name.ko;
 const country = (id: string) => getCountry(getCity(id)!.country)!.name.ko;
@@ -76,12 +79,28 @@ export default function Explore() {
     [],
   );
   const g = state ?? empty();
-  const q = g.quiz,
+  const mode = page === 'daily' || page === 'hunt' ? page : 'quiz';
+  const challenge = currentQuiz(g, 'daily', today);
+  const q = currentQuiz(g, mode, today),
     cup = g.cup;
   const cityId = q?.queue[0];
   const city = cityId ? getCity(cityId) : undefined;
   const champion = cup?.round.length === 1 ? cup.round[0] : undefined;
   const daily = g.day === today ? (g.daily?.length ?? 0) : 0;
+  const length = q && mode === 'hunt' ? q.queue.length + q.count - Number(!!q.answer) : 5;
+  const done = q?.answer && q.count === length;
+  const huntButton = g.cards.length < ids.length && (
+    <button
+      className={s.secondary}
+      onClick={() =>
+        g.hunt && !(g.hunt.answer && g.hunt.queue.length === 1)
+          ? change('hunt')
+          : update(startHunt(g), 'hunt')
+      }
+    >
+      미수집 도시 퀴즈 · {ids.length - g.cards.length}곳 남음
+    </button>
+  );
   const list = [g.cards, g.favorites, g.winners][tab]!;
   function change(p: Page) {
     select('');
@@ -95,8 +114,13 @@ export default function Explore() {
     else goBack();
   }
   useEffect(() => {
-    const timer = window.setInterval(() => setToday(todayISO()), 30000);
-    return () => window.clearInterval(timer);
+    const refresh = () => setToday(todayISO());
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
   }, []);
   useEffect(() => {
     root.current?.scrollTo(0, 0);
@@ -114,7 +138,12 @@ export default function Explore() {
       });
       const previous = editions(g);
       if (p) change(p);
-      else if (next.cup !== g.cup || next.quiz !== g.quiz)
+      else if (
+        next.cup !== g.cup ||
+        next.quiz !== g.quiz ||
+        next.challenge !== g.challenge ||
+        next.hunt !== g.hunt
+      )
         announce(
           editions(next)
             .filter((e, j) => e.unlocked && !previous[j]!.unlocked)
@@ -160,7 +189,9 @@ export default function Explore() {
                 ? 'CUP WINNER'
                 : g.cards.includes(id)
                   ? 'EXPLORER • ' + String(ids.indexOf(id) + 1).padStart(3, '0')
-                  : 'WISH LIST'
+                  : g.favorites.includes(id)
+                    ? 'WISH LIST'
+                    : '발견한 도시'
           }
         />
         {places[name(id)] && !rare && <p className={s.note}>랜드마크 · {landmark(id)[1]}</p>}
@@ -205,6 +236,8 @@ export default function Explore() {
                 home: '오늘의 탐험',
                 cup: '여행지 월드컵',
                 quiz: '도시 퀴즈',
+                daily: '오늘의 다섯 도시',
+                hunt: '미수집 도시 퀴즈',
                 cards: '내 탐험 수첩',
                 rare: '희귀 카드',
                 taste: '나의 여행 취향',
@@ -219,15 +252,46 @@ export default function Explore() {
               detail(selected)
             ) : (
               <>
-                {page === 'rare' && <Rare g={g} show={select} />}
-                {page === 'taste' && <Taste g={g} show={select} play={() => change('cup')} />}
+                {page === 'rare' && (
+                  <>
+                    <Rare g={g} show={select} />
+                    {huntButton}
+                    <button className={s.primary} onClick={() => change('cup')}>
+                      우승 카드 도전하기
+                    </button>
+                  </>
+                )}
+                {page === 'taste' && <Taste day={today} g={g} show={select} play={() => change('cup')} />}
                 {page === 'home' && (
                   <>
                     <div className={s.goal}>
-                      <span>{daily >= 3 ? '오늘의 탐험 완료!' : '오늘 세 도시의 카드를 받아 보세요'}</span>
+                      <span>
+                        {daily >= 3
+                          ? (g.streak ?? 1) + '일 연속 탐험 완료!'
+                          : '오늘 세 도시의 카드를 받아 보세요'}
+                      </span>
                       <b>{Math.min(3, daily)} / 3</b>
                     </div>
                     <progress aria-label="오늘의 탐험" max={3} value={Math.min(3, daily)} />
+                    <button
+                      className={s.theme}
+                      onClick={() =>
+                        challenge ? change('daily') : update(startDaily(g, todayISO()), 'daily')
+                      }
+                    >
+                      <Scene id={dailyCities(today)[0]!} />
+                      <div>
+                        <b>오늘의 다섯 도시</b>
+                        <p>
+                          {challenge?.count === 5
+                            ? '완료 · ' + challenge.correct + '개 정답 · 내일 또 만나요'
+                            : challenge
+                              ? '계속 도전 · ' + challenge.count + '/5'
+                              : name(dailyCities(today)[0]!) + '에서 출발 · 매일 새 퀴즈'}
+                        </p>
+                      </div>
+                      <ChevronRight size={18} />
+                    </button>
                     <button className={s.hero} onClick={() => change('cup')}>
                       <Scene id={cup?.round[0] ?? ids.find((id) => name(id) === '루체른')!} />
                       <div>
@@ -303,13 +367,12 @@ export default function Explore() {
                 {page === 'cup' &&
                   (!cup ? (
                     <>
-                      <p>더 가고 싶은 곳을 골라 보세요. 일곱 번 고르면 우승 도시가 탐험 카드가 돼요.</p>
+                      <p>
+                        더 가고 싶은 곳을 골라 보세요. 일곱 번 고르면 우승 도시가 탐험 카드가 돼요. 같은
+                        테마에 다시 도전하면 새로운 여덟 도시를 만나요.
+                      </p>
                       {['모두 섞기', ...themes].map((t, j) => (
-                        <button
-                          key={t}
-                          className={s.theme}
-                          onClick={() => update({ ...g, cup: startCup(j - 1) })}
-                        >
+                        <button key={t} className={s.theme} onClick={() => update(beginCup(g, j - 1))}>
                           <Scene
                             id={ids.find((id) => name(id) === ['프라하', '파리', '베네치아', '체르마트'][j])!}
                           />
@@ -336,6 +399,7 @@ export default function Explore() {
                       <button className={s.primary} onClick={() => update({ ...g, cup: undefined })}>
                         다른 대진으로 다시 하기
                       </button>
+                      <Reminder />
                     </>
                   ) : (
                     <>
@@ -372,13 +436,20 @@ export default function Explore() {
                       </button>
                     </>
                   ))}
-                {page === 'quiz' && q && city && (
+                {page === 'daily' && !challenge && (
+                  <button className={s.primary} onClick={() => update(startDaily(g, todayISO()))}>
+                    새로운 하루의 퀴즈 시작
+                  </button>
+                )}
+                {(page === 'quiz' || page === 'daily' || page === 'hunt') && q && city && (
                   <>
                     <div className={s.goal}>
                       <span>맞힌 문제 {q.correct}개</span>
-                      <b>{q.count + Number(!q.answer)} / 5</b>
+                      <b>
+                        {q.count + Number(!q.answer)} / {length}
+                      </b>
                     </div>
-                    <progress aria-label="퀴즈 진행" max={5} value={q.count} />
+                    <progress aria-label="퀴즈 진행" max={length} value={q.count} />
                     <div className={s.ticket}>
                       <small>
                         <Ticket size={16} /> CITY QUIZ / {stampDate(today)}
@@ -402,7 +473,7 @@ export default function Explore() {
                                   : ''
                               : ''
                           }
-                          onClick={() => update(answer(g, code, todayISO()))}
+                          onClick={() => update(playQuiz(g, mode, todayISO(), code))}
                         >
                           <Flag code={code} size={21} visited alt="" />
                           {getCountry(code)?.name.ko}
@@ -414,7 +485,9 @@ export default function Explore() {
                         <strong>
                           {q.answer === city.country
                             ? '정답! 탐험 카드에 담았어요.'
-                            : '정답은 ' + country(city.id) + ' · 세 문제 뒤에 다시 만나요.'}
+                            : '정답은 ' +
+                              country(city.id) +
+                              (mode === 'quiz' ? ' · 세 문제 뒤에 다시 만나요.' : '예요.')}
                         </strong>
                         <button className={s.reveal} onClick={() => select(city.id)}>
                           <Scene id={city.id} />
@@ -427,9 +500,27 @@ export default function Explore() {
                             ✦ 희귀 카드 획득 · {unlocked} →
                           </button>
                         )}
-                        {q.count === 5 && <p>이번 라운드에서 5문제 중 {q.correct}문제를 맞혔어요.</p>}
-                        <button className={s.primary} onClick={() => update({ ...g, quiz: nextQuestion(q) })}>
-                          {q.count === 5 ? '다섯 문제 더 풀기' : '다음 문제'}
+                        {done && (
+                          <p>
+                            이번 라운드에서 {length}문제 중 {q.correct}문제를 맞혔어요.{' '}
+                            {mode === 'daily' && '내일 새 도시가 열려요.'}
+                          </p>
+                        )}
+                        <button
+                          className={s.primary}
+                          onClick={() =>
+                            done && mode !== 'quiz'
+                              ? change(mode === 'hunt' ? 'rare' : 'home')
+                              : update(playQuiz(g, mode, todayISO()))
+                          }
+                        >
+                          {done
+                            ? mode === 'daily'
+                              ? '탐험 홈으로'
+                              : mode === 'hunt'
+                                ? '희귀 카드 진행 보기'
+                                : '다섯 문제 더 풀기'
+                            : '다음 문제'}
                           <ArrowRight size={18} />
                         </button>
                         <div className={s.actions}>
@@ -462,6 +553,7 @@ export default function Explore() {
                       {tabs[tab]} {list.length}
                       {tab === 0 ? ' / ' + ids.length + '장' : '곳'}
                     </p>
+                    {tab === 0 && huntButton}
                     {tab === 0 && (
                       <button className={s.earned} onClick={() => change('rare')}>
                         ✦ 희귀 카드 {editions(g).filter((e) => e.unlocked).length} / 6 · 획득 조건 보기

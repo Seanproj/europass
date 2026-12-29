@@ -67,3 +67,19 @@ test('랜드마크 엽서와 제목을 포함한 MP4를 기기 공유창에 전�
     '우리의 유럽|EuroPassport-Dream-Trip.mp4|video/mp4|true',
   );
 });
+
+test('편집 중 닫기와 뒤로 가기를 취소하면 제목이 유지된다', async ({ page }) => {
+  await page.goto('/?explore');
+  await page.getByText('나만의 여행 영상 만들기').click();
+  const title = page.getByLabel('영상 제목');
+  await title.fill('다음 여행');
+  page.once('dialog', (d) => d.dismiss());
+  await page.keyboard.press('Escape');
+  await expect(title).toHaveValue('다음 여행');
+  page.once('dialog', (d) => d.dismiss());
+  await page.goBack();
+  await expect(title).toHaveValue('다음 여행');
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('dialog').getByLabel('닫기').click();
+  await expect(title).toHaveCount(0);
+});

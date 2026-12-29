@@ -36,6 +36,9 @@ export function Dialog({ open, title, onClose, children, footer }: Props) {
       className={styles.dialog}
       aria-label={title}
       onClose={onClose}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') e.stopPropagation();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
