@@ -1,4 +1,3 @@
-import { importMessage } from '../../db/backup';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -26,6 +25,7 @@ import {
   deleteAllData,
   exportBackup,
   importBackup,
+  importMessage,
 } from '../../db/backup';
 import { db } from '../../db/db';
 import type { Profile } from '../../db/types';

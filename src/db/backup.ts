@@ -1,3 +1,4 @@
+import { isCompleteDate } from '../lib/date';
 import { empty, ids, type Game, type Collection } from '../features/explore/game';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { removeVisits, type PassportDB } from './db';
@@ -151,6 +152,10 @@ async function unpackVisits(data: BackupV2, files: Record<string, Uint8Array>) {
     if (
       !isVisitRow(row) ||
       !row.id ||
+      !row.cityId ||
+      !isCompleteDate(row.date) ||
+      (row.endDate !== undefined && (!isCompleteDate(row.endDate) || row.endDate < row.date)) ||
+      typeof row.note !== 'string' ||
       seen.has(row.id) ||
       !Array.isArray(row.photos) ||
       !Number.isFinite(row.updatedAt) ||
@@ -169,12 +174,22 @@ async function unpackVisits(data: BackupV2, files: Record<string, Uint8Array>) {
       });
       try {
         if (typeof createImageBitmap === 'function') (await createImageBitmap(blob)).close();
+        else if (typeof Image !== 'undefined') {
+          const src = URL.createObjectURL(blob);
+          try {
+            const img = new Image();
+            img.src = src;
+            await img.decode();
+          } finally {
+            URL.revokeObjectURL(src);
+          }
+        }
         photos.push(blob);
       } catch {
         bad.push(name);
       }
     }
-    visits.push({ ...withoutSync(row), note: typeof row.note === 'string' ? row.note : '', photos });
+    visits.push({ ...withoutSync(row), photos });
   }
   if (bad.length)
     throw new BackupFormatError(

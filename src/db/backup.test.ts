@@ -179,3 +179,24 @@ it('탐험 수집품과 찜 백업·전체 삭제·중복 복원, 방문은 만�
   expect((await db.settings.get('explore'))?.value).toEqual({ ...state, revision: 2 });
   expect(await db.visits.count()).toBe(0);
 });
+
+it('프로필 쓰기 실패 시 방문 쓰기도 전부 취소한다', async () => {
+  await db.settings.put({ key: 'profile', value: { name: '본인', homeCityId: 'fr-paris' } });
+  await db.visits.add({
+    id: 'a',
+    cityId: 'fr-paris',
+    date: '2026-03-20',
+    photos: [],
+    createdAt: 1,
+    updatedAt: 2,
+    note: '기억',
+  });
+  const bytes = await exportBackup(db);
+  await db.visits.clear();
+  await db.settings.clear();
+  db.settings.hook('creating', () => {
+    throw new Error('저장 실패');
+  });
+  await expect(importBackup(db, bytes)).rejects.toThrow('저장 실패');
+  expect(await db.visits.count()).toBe(0);
+});

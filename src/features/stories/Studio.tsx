@@ -201,12 +201,12 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
   const promptText = '화면을 닫으면 편집 중인 영상이 사라져요. 닫을까요?';
   useEffect(() => {
     if (!guard) return;
-    const previous = window.history.state,
-      url = location.href;
+    const url = location.href;
+    const depth = window.history.state?.depth ?? 0;
     function back(event: PopStateEvent) {
-      if (window.confirm(promptText)) return;
+      if (location.href === url || window.confirm(promptText)) return;
       event.stopImmediatePropagation();
-      window.history.pushState(previous, '', url);
+      window.history.go((event.state?.depth ?? 0) < depth ? 1 : -1);
     }
     function unload(event: BeforeUnloadEvent) {
       event.preventDefault();
@@ -471,6 +471,7 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
                 {full ? '바꾸려면 도시를 먼저 빼세요.' : '순서대로 재생됩니다.'}
               </small>
               {stops.map(({ city, caption, photo: chosen, date, visitId }, i) => {
+                const days = history.filter((h) => h.city.id === city.id);
                 const existing = visits.find((v) => v.id === visitId)?.photos[0];
                 return (
                   <div className={s.stop} key={city.id}>
@@ -499,6 +500,24 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
                         <X size={18} />
                       </button>
                     </div>
+                    {film && days.length > 1 && (
+                      <select
+                        className={ui.input}
+                        aria-label={city.name.ko + ' 방문일'}
+                        value={visitId}
+                        onChange={(e) => {
+                          const visit = days.find((h) => h.visitId === e.target.value);
+                          if (visit)
+                            update(i, { visitId: visit.visitId, date: visit.date, photo: undefined });
+                        }}
+                      >
+                        {days.map((h, n) => (
+                          <option key={h.visitId} value={h.visitId}>
+                            {h.date} · 방문 {n + 1}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <input
                       className={ui.input}
                       aria-label={city.name.ko + ' 자막'}

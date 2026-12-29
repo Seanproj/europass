@@ -108,20 +108,27 @@ function wrapped(c: Context, story: Story, j: number, t: number) {
   } else if (j === 2) {
     label(c, 332, '도시 사이를 이은 거리', 46);
     label(c, 485, Math.round(km * e).toLocaleString('ko-KR') + ' km', 112, lime);
-    const ends = [stops[0]!, stops.at(-1)!];
-    c.strokeStyle = lime;
-    c.lineWidth = 5;
-    c.beginPath();
-    for (let i = 0; i <= 100 * e; i++) {
-      const a = i / 100;
-      c.lineTo(129 + 462 * a, 828 - 168 * Math.sin(a * Math.PI));
+    if (cities === 1) {
+      burst(c, 360, 760, 28, t, 4, lime);
+      label(c, 850, stops[0]!.city.name.ko, 46);
+    } else {
+      if (stops.length > 2)
+        label(c, 573, '경유 ' + (stops.length - 2) + '회 · 총 ' + (stops.length - 1) + '구간', 32);
+      const ends = [stops[0]!, stops.at(-1)!];
+      c.strokeStyle = lime;
+      c.lineWidth = 5;
+      c.beginPath();
+      for (let i = 0; i <= 100 * e; i++) {
+        const a = i / 100;
+        c.lineTo(129 + 462 * a, 828 - 168 * Math.sin(a * Math.PI));
+      }
+      c.stroke();
+      ends.forEach((s, i) => {
+        const x = 129 + i * 462;
+        burst(c, x, 828, 22, t, 4, lime);
+        label(c, 904, s.city.name.ko, 36, white, x, 228);
+      });
     }
-    c.stroke();
-    ends.forEach((s, i) => {
-      const x = 129 + i * 462;
-      burst(c, x, 828, 22, t, 4, lime);
-      label(c, 904, s.city.name.ko, 36, white, x, 228);
-    });
     label(c, 1030, '방문 순서에 따른 도시 간 직선거리 합계', 28);
   } else {
     label(c, 338, story.title || '나의 여행 결산', 51, lime);
@@ -197,6 +204,12 @@ export function paint(c: Context, story: Story, images: HTMLImageElement[], seco
         const x = 55 + span * (k + 0.5),
           h = 735 + 26 * Math.sin(t * 5 + k);
         sprite(c, image, x, h, Math.min(span * 1.26, 474), t);
+        if (dream) {
+          c.fillStyle = '#211950ce';
+          c.beginPath();
+          c.roundRect(x - span / 2 + 3, 952, span - 6, 60, 21);
+          c.fill();
+        }
         label(c, 982, stops[k]!.city.name.ko, 34, fg, x, span - 15);
       });
     } else {
@@ -219,7 +232,12 @@ export function paint(c: Context, story: Story, images: HTMLImageElement[], seco
         c.lineTo(533, 1068);
         c.stroke();
         label(c, 963, country + '  /  ' + city.name.ko, 27, '#754478', 304, 411);
-        label(c, 1019, caption, 35, ink, 304, 411);
+        const chars = Array.from(caption);
+        if (chars.length > 13) {
+          const mid = Math.ceil(chars.length / 2);
+          label(c, 1005, chars.slice(0, mid).join(''), 30, ink, 304, 411);
+          label(c, 1040, chars.slice(mid).join(''), 30, ink, 304, 411);
+        } else label(c, 1019, caption, 35, ink, 304, 411);
         label(c, 965, 'WISH', 21, ink, 587);
         label(c, 1014, point(j), 38, ink, 587);
       } else {

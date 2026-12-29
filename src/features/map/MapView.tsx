@@ -100,7 +100,12 @@ export function MapView() {
     if (!webgl) return;
     const abort = new AbortController();
     let ctrl: MapController | null = null;
-    void Promise.all([loadMapData(), loadBaseStyle(abort.signal)]).then(([mapData, base]) => {
+    void Promise.all([loadMapData(), loadBaseStyle(abort.signal)]).then(async ([mapData, base]) => {
+      if (!base && !abort.signal.aborted) {
+        mapData.outlines = await import('../../data/outlines.json')
+          .then((m) => m.default as unknown as MapData['outlines'])
+          .catch(() => undefined);
+      }
       if (abort.signal.aborted || !containerRef.current || !overlayRef.current) return;
       setData(mapData);
       // 기본 지도 스타일을 못 받았으면(오프라인 등) 간단한 지도로 뜬다는 걸 알린다

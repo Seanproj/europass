@@ -167,3 +167,11 @@ describe('공개 프로필 (서버 필터)', () => {
     ).rejects.toThrow('이미 쓰는 주소예요');
   });
 });
+
+it('서버가 업로드를 반영하지 않았으면 대기 상태로 남긴다', async () => {
+  await checkIn(a, 'fr-paris', '2026-01-01');
+  await syncOnce(a, { ...remoteA(), pushVisits: async () => {} });
+  expect(await pendingCount(a)).toBe(1);
+  await syncOnce(a, remoteA());
+  expect(await pendingCount(a)).toBe(0);
+});

@@ -98,3 +98,16 @@ test('다시 연 날: 하루 한 번 인사 한 줄', async ({ page }) => {
   await page.waitForTimeout(1500);
   await expect(page.getByText(/^다시 오셨네요/)).toHaveCount(0);
 });
+
+test.describe('탐험 링크 첫 방문', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  test('발급 후 검색 입력이 탐험 화면 뒤에 숨지 않는다', async ({ page }) => {
+    await page.goto('/?explore');
+    for (const name of ['눌러서 여권 받기', '여권 발급', '다녀온 도시 검색'])
+      await page.getByText(name, { exact: true }).first().click();
+    const box = page.getByRole('searchbox', { name: '도시 검색' });
+    await expect(box).toBeFocused();
+    await box.fill('파리');
+    await expect(box).toHaveValue('파리');
+  });
+});
