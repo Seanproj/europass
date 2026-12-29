@@ -1,3 +1,4 @@
+import { landmark } from './landmarks';
 import { CITIES, getCity } from '../../data/cities';
 
 export const themes = ['골목 산책', '물가에서', '자연 속으로'];
@@ -38,19 +39,48 @@ export function shuffle<T>(input: T[]) {
   }
   return a;
 }
+const nature = ['glide', 'lake', 'peak', 'cable', 'island', 'aurora', 'falls', 'fair'];
+const waterside = [
+  'jet',
+  'bridge',
+  'arch',
+  'iron',
+  'covered',
+  'cablebridge',
+  'harbor',
+  'canal',
+  'gondola',
+  'blue',
+  'beach',
+  'palm',
+  'mill',
+  'wave',
+];
+export function styleOf(id: string) {
+  const k = landmark(id)[0];
+  return places[getCity(id)!.name.ko]?.[0] ?? (nature.includes(k) ? 2 : waterside.includes(k) ? 1 : 0);
+}
+
 export type Cup = { theme: number; round: string[]; next: string[]; picks: number };
-export function startCup(theme: number): Cup {
-  const candidates = pool.filter(
-    (c) => places[c.name.ko] && (theme === -1 || places[c.name.ko]![0] === theme),
-  );
-  return {
-    theme,
-    round: shuffle(candidates)
-      .slice(0, 8)
-      .map((c) => c.id),
-    next: [],
-    picks: 0,
-  };
+export function startCup(theme: number, g: Game = empty()): Cup {
+  const recent = g.recent?.[theme] ?? [];
+  const candidates = shuffle(pool.filter((c) => theme === -1 || styleOf(c.id) === theme));
+  const round: string[] = [];
+  const countries = new Set<string>();
+  while (round.length < 8 && candidates.length) {
+    const penalty = (c: (typeof candidates)[number]) =>
+      4 * Number(recent.includes(c.id)) +
+      2 * Number(g.cards.includes(c.id)) +
+      Number(countries.has(c.country));
+    const chosen = candidates.sort((a, b) => penalty(a) - penalty(b)).shift()!;
+    round.push(chosen.id);
+    countries.add(chosen.country);
+  }
+  return { theme, round, next: [], picks: 0 };
+}
+export function beginCup(g: Game, theme: number): Game {
+  const cup = startCup(theme, g);
+  return { ...g, cup, recent: { ...g.recent, [theme]: cup.round } };
 }
 export function advance(cup: Cup, id: string): Cup {
   if (cup.round.length < 2 || !cup.round.slice(0, 2).includes(id)) return cup;
@@ -81,7 +111,18 @@ export function nextQuestion(q: Quiz) {
   return question(rest, q.count % 5, q.count === 5 ? 0 : q.correct);
 }
 export type Collection = { cards: string[]; favorites: string[]; winners: string[] };
-export type Game = Collection & { cup?: Cup; quiz?: Quiz; day?: string; daily?: string[]; revision: number };
+export type Game = Collection & {
+  cup?: Cup;
+  recent?: Record<number, string[]>;
+  challenge?: { day: string; quiz: Quiz };
+  hunt?: Quiz;
+  streak?: number;
+  completed?: string;
+  quiz?: Quiz;
+  day?: string;
+  daily?: string[];
+  revision: number;
+};
 export function empty(): Game {
   return { cards: [], favorites: [], winners: [], revision: 0 };
 }
@@ -89,7 +130,11 @@ export function add(list: string[], id: string) {
   return list.includes(id) ? list : [id, ...list];
 }
 export function reward(g: Game, id: string, day: string): Game {
-  return { ...g, cards: add(g.cards, id), day, daily: add(g.day === day ? (g.daily ?? []) : [], id) };
+  const daily = add(g.day === day ? (g.daily ?? []) : [], id);
+  const next = { ...g, cards: add(g.cards, id), day, daily };
+  if (daily.length < 3 || g.completed === day) return next;
+  const consecutive = g.completed && Date.parse(day) - Date.parse(g.completed) === 86400000;
+  return { ...next, completed: day, streak: consecutive ? (g.streak ?? 0) + 1 : 1 };
 }
 export function vote(g: Game, id: string, day: string) {
   if (!g.cup) return g;
@@ -106,4 +151,38 @@ export function answer(g: Game, code: string, day: string) {
     ...(right ? reward(g, id, day) : g),
     quiz: { ...q, answer: code, count: q.count + 1, correct: q.correct + Number(right) },
   };
+}
+
+// 29와 138은 서로소. 다섯 도시씩 이동해 모든 도시를 한 번씩 거친다.
+export function dailyCities(day: string) {
+  const first = Math.floor(Date.parse(day) / 86400000) * 5;
+  return Array.from(
+    { length: 5 },
+    (_, i) => ids[((((first + i) * 29) % ids.length) + ids.length) % ids.length]!,
+  );
+}
+export function startDaily(g: Game, day: string): Game {
+  if (g.challenge?.day === day) return g;
+  return { ...g, challenge: { day, quiz: question(dailyCities(day)) } };
+}
+
+export function startHunt(g: Game): Game {
+  const missing = shuffle(ids.filter((id) => !g.cards.includes(id)));
+  return { ...g, hunt: missing.length ? question(missing.slice(0, 5)) : undefined };
+}
+export type Mode = 'quiz' | 'daily' | 'hunt';
+export function currentQuiz(g: Game, mode: Mode, day: string) {
+  if (mode === 'daily') return g.challenge?.day === day ? g.challenge.quiz : undefined;
+  return g[mode];
+}
+export function playQuiz(g: Game, mode: Mode, day: string, code?: string): Game {
+  const q = currentQuiz(g, mode, day);
+  if (!q || (!code && !q.answer)) return g;
+  if (mode === 'quiz') return code ? answer(g, code, day) : { ...g, quiz: nextQuestion(q) };
+  if (!code && q.queue.length === 1) return g;
+  const next = code
+    ? answer({ ...g, quiz: q }, code, day)
+    : { ...g, quiz: question(q.queue.slice(1), q.count, q.correct) };
+  const quiz = next.quiz!;
+  return { ...next, quiz: g.quiz, ...(mode === 'daily' ? { challenge: { day, quiz } } : { hunt: quiz }) };
 }

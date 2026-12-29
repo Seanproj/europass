@@ -1,6 +1,6 @@
 import { getCity } from '../../data/cities';
-import { places, pool, themes, type Collection } from './game';
-import { landmark } from './landmarks';
+import { styleOf, pool, themes, type Collection } from './game';
+import { todayISO } from '../../lib/date';
 export function editions(g: Collection) {
   const countries = new Set(g.cards.map((id) => getCity(id)!.country)).size;
   const rules: [string, string, string, number, number][] = [
@@ -21,28 +21,8 @@ export function editions(g: Collection) {
     number: i + 1,
   }));
 }
-const nature = ['glide', 'lake', 'peak', 'cable', 'island', 'aurora', 'falls', 'fair'];
-const waterside = [
-  'jet',
-  'bridge',
-  'arch',
-  'iron',
-  'covered',
-  'cablebridge',
-  'harbor',
-  'canal',
-  'gondola',
-  'blue',
-  'beach',
-  'palm',
-  'mill',
-  'wave',
-];
-export function styleOf(id: string) {
-  const k = landmark(id)[0];
-  return places[getCity(id)!.name.ko]?.[0] ?? (nature.includes(k) ? 2 : waterside.includes(k) ? 1 : 0);
-}
-export function taste(g: Collection) {
+export { styleOf } from './game';
+export function taste(g: Collection, day = todayISO(), batch = 0) {
   const points = themes.map(() => 0);
   for (const id of [...g.winners, ...g.winners, ...g.favorites]) {
     const key = styleOf(id);
@@ -55,13 +35,34 @@ export function taste(g: Collection) {
     : top.length > 1
       ? '다채로운 탐험가'
       : ['골목 산책가', '물빛 여행자', '자연 탐험가'][top[0]!]!;
-  const suggestions = total
-    ? pool
-        .filter(
-          (c) => top.includes(styleOf(c.id)) && !g.winners.includes(c.id) && !g.favorites.includes(c.id),
-        )
-        .sort((a, b) => Number(g.cards.includes(a.id)) - Number(g.cards.includes(b.id)))
-        .slice(0, 3)
-    : [];
-  return { points, total, top, title, suggestions };
+
+  // 같은 취향과 주차에는 같은 순서. 주가 바뀌면 다음 세 도시부터 살핀다.
+  const signals = [...g.winners, ...g.favorites].sort().join(',');
+  function rank(id: string) {
+    let h = 2166136261;
+    for (const ch of signals + '|' + id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return h >>> 0;
+  }
+  const week = Math.floor((Date.parse(day) / 86400000 + 3) / 7);
+  const eligible = pool.filter(
+    (c) =>
+      total > 0 && top.includes(styleOf(c.id)) && !g.winners.includes(c.id) && !g.favorites.includes(c.id),
+  );
+  const candidates = [false, true].flatMap((owned) => {
+    const group = eligible
+      .filter((c) => g.cards.includes(c.id) === owned)
+      .sort((a, b) => rank(a.id) - rank(b.id));
+    const offset = ((week + batch) * 3) % Math.max(1, group.length);
+    return [...group.slice(offset), ...group.slice(0, offset)];
+  });
+  const suggestions: typeof pool = [];
+  for (const owned of [false, true]) {
+    const group = candidates.filter((c) => g.cards.includes(c.id) === owned);
+    for (const c of group) {
+      if (suggestions.length === 3) break;
+      if (!suggestions.some((a) => a.country === c.country)) suggestions.push(c);
+    }
+    suggestions.push(...group.filter((c) => !suggestions.includes(c)).slice(0, 3 - suggestions.length));
+  }
+  return { points, total, top, title, suggestions, more: candidates.length > 3 };
 }
