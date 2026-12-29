@@ -46,3 +46,59 @@ test('탐험 일정에는 일반 탐험 링크만 포함', async ({ page }) => {
   expect(file).toContain('URL:http://localhost:5173/?explore');
   expect(file).not.toContain('fr-paris');
 });
+
+test('지도 없이 직접 탐험, 우승 카드 해제와 취향 분석 후 지도 복귀', async ({ page }) => {
+  const requested: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('MapView')) requested.push(req.url());
+  });
+  await page.goto('/?explore');
+  const m = page.getByRole('main').filter({ hasText: 'EURO PASSPORT' });
+  const click = async (text: string) => m.getByText(text, { exact: true }).first().click();
+  const back = () => m.getByRole('button', { name: '뒤로', exact: true }).click();
+  await click('여행지 월드컵');
+  await click('물가에서');
+  for (let j = 1; j <= 7; j++) {
+    await expect(m.getByText(j + ' / 7', { exact: true })).toBeVisible();
+    await click('여기로 갈래요');
+  }
+  await m.getByText(/희귀 카드 획득/).click();
+  await click('황금빛 출발');
+  await expect(m.getByText('에펠탑')).toBeVisible();
+  await page.reload();
+  await click('여행 취향');
+  await expect(m.getByText('물빛 여행자', { exact: true })).toBeVisible();
+  await expect(m.getByText('2점', { exact: true })).toBeVisible();
+  expect(requested).toHaveLength(0);
+  await back();
+  await back();
+  await page.waitForFunction(() => !!(window as unknown as DevWindow).__map);
+});
+
+test('기존 카드 복원 시 희귀 카드 소급, 모바일 목록은 12장씩 표시', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => !!(window as unknown as DevWindow).__db);
+  const ids = (await import('../src/data/cities.json', { with: { type: 'json' } })).default
+    .filter((c) => c.tier === 1)
+    .map((c) => c.id);
+  await page.evaluate(
+    async (cards) =>
+      (window as unknown as DevWindow).__db.settings.put({
+        key: 'explore',
+        value: { cards, favorites: [], winners: [], revision: 2 },
+      }),
+    ids,
+  );
+  await page.goto('/?explore');
+  const m = page.getByRole('main').filter({ hasText: 'EURO PASSPORT' });
+  await m.getByText('희귀 카드', { exact: true }).click();
+  await expect(m.getByRole('button', { name: /알프스의 별/ })).toBeEnabled();
+  await m.getByRole('button', { name: '뒤로', exact: true }).click();
+  await m
+    .getByText(/탐험 카드 ·/)
+    .first()
+    .click();
+  await expect(m.getByRole('button', { name: /NO\./ })).toHaveCount(12);
+  await m.getByText(/더 보기/).click();
+  await expect(m.getByRole('button', { name: /NO\./ })).toHaveCount(24);
+});

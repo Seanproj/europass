@@ -98,6 +98,7 @@ openStorage().then(
       .then(() => openSheetOnStart())
       .then(() => startScreen())
       .catch((err) => console.error('[start]', err))
+      .finally(() => useUI.setState({ startupReady: true }))
       .then(() => markBadgesSeen(db))
       .catch((err) => console.error('[badges]', err))
       .then(() => warnIfStorageFull())

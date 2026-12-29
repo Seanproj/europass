@@ -19,7 +19,7 @@ test.describe('여권 발급 오프닝 (빈 브라우저)', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   test('표지 → 이름·출발지 → 발급 → 도시 검색으로 이어지고, 다시 열면 나오지 않는다', async ({ page }) => {
-    await openApp(page);
+    await page.goto('/');
     const intro = page.getByRole('dialog', { name: /EURO\s*PASSPORT/ });
     await expect(intro).toBeVisible();
     // 표지가 다 나타난 뒤 (나타나는 중의 반투명 글자를 대비 부족으로 잡지 않게)
@@ -54,7 +54,7 @@ test.describe('여권 발급 오프닝 (빈 브라우저)', () => {
   });
 
   test('건너뛰기는 바로 지도로, 다시 나오지 않는다', async ({ page }) => {
-    await openApp(page);
+    await page.goto('/');
     await page.getByRole('button', { name: '건너뛰기' }).click();
     await expect(page.getByRole('dialog', { name: /EURO\s*PASSPORT/ })).toBeHidden();
     await expect(page.getByRole('button', { name: /어디 다녀오셨어요/ })).toBeVisible();
@@ -71,7 +71,7 @@ test.describe('첫 도장: 현재 위치', () => {
   });
 
   test('가까운 도시를 찾아 바로 첫 도장을 찍는다', async ({ page }) => {
-    await openApp(page);
+    await page.goto('/');
     await page.getByRole('button', { name: /눌러서 여권 받기/ }).click();
     await page.getByRole('button', { name: '여권 발급' }).click();
     const first = page.getByRole('dialog', { name: '첫 도장을 찍을 차례예요' });
