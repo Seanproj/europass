@@ -11,7 +11,7 @@ export const styles = {
   'Travel-Wrapped': ['여행 결산', '방문 기록을 숫자로 한눈에'],
 } as const;
 export type Style = keyof typeof styles;
-export type Stop = { city: City; caption: string; photo?: Blob; date?: string };
+export type Stop = { visitId?: string; city: City; caption: string; photo?: Blob; date?: string };
 export type Story = {
   style: Style;
   title: string;
@@ -42,7 +42,7 @@ export function historyStops(visits: Visit[], year = '') {
   return visits
     .filter((v) => v.date.startsWith(year) && getCity(v.cityId))
     .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)
-    .map((v) => ({ city: getCity(v.cityId)!, date: v.date, caption: '' }));
+    .map((v) => ({ visitId: v.id, city: getCity(v.cityId)!, date: v.date, caption: '' }));
 }
 export function summary(stops: Stop[]) {
   let km = 0;

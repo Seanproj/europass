@@ -34,11 +34,13 @@ export async function importV0Backup(db: PassportDB, input: string | unknown): P
   }
   if (!isV0Backup(data)) throw new BackupFormatError('Euro Passport 백업 파일이 아니에요');
 
-  const result = await mergeVisits(db, data.visits.filter(isV0Visit).map(convertV0Visit));
-  if (data.settings && !(await db.settings.get('profile'))) {
-    await db.settings.put({ key: 'profile', value: convertV0Profile(data.settings) });
-  }
-  return result;
+  const visits = data.visits.filter(isV0Visit).map(convertV0Visit);
+  return db.transaction('rw', db.visits, db.settings, db.tombstones, async () => {
+    const result = await restoreVisits(db, visits);
+    if (data.settings && !(await db.settings.get('profile')))
+      await db.settings.put({ key: 'profile', value: convertV0Profile(data.settings) });
+    return result;
+  });
 }
 
 /** v1 백업 (zip 안의 backup.json). 사진은 zip 안의 photos/ 파일로 따로 둔다 */
@@ -121,6 +123,81 @@ function isVisitRow(x: unknown): x is BackupV2['visits'][number] {
 export interface ImportResult extends MigrationResult {
   /** 'v0' = 이전 버전 JSON, 'v1' = 이 앱의 zip */
   format: 'v0' | 'v1';
+  collection?: Record<keyof Collection, number>;
+  profile?: 'added' | 'kept';
+}
+
+// 실제로 사라진 방문을 명시적으로 복원할 때만 이전 삭제 표시보다 새 버전을 만든다.
+async function restoreVisits(db: PassportDB, visits: Visit[]) {
+  const keys = visits.map((v) => v.id);
+  const existing = await db.visits.bulkGet(keys);
+  const deleted = await db.tombstones.bulkGet(keys);
+  const linked = await db.settings.get('sync');
+  const restore: string[] = [];
+  const rows = visits.map((v, i) => {
+    if (existing[i] || (!linked && !deleted[i])) return v;
+    restore.push(v.id);
+    return { ...v, updatedAt: Math.max(v.updatedAt, Date.now() + 1, (deleted[i]?.deletedAt ?? 0) + 1) };
+  });
+  await db.tombstones.bulkDelete(restore);
+  return mergeVisits(db, rows);
+}
+
+async function unpackVisits(data: BackupV2, files: Record<string, Uint8Array>) {
+  const visits: Visit[] = [];
+  const seen = new Set<string>();
+  const bad: string[] = [];
+  for (const row of data.visits) {
+    if (
+      !isVisitRow(row) ||
+      !row.id ||
+      seen.has(row.id) ||
+      !Array.isArray(row.photos) ||
+      !Number.isFinite(row.updatedAt) ||
+      !Number.isFinite(row.createdAt)
+    )
+      throw new BackupFormatError('방문 기록 형식이 맞지 않아 가져오지 않았어요.');
+    seen.add(row.id);
+    const photos: Blob[] = [];
+    for (const name of row.photos) {
+      if (typeof name !== 'string' || !name.startsWith('photos/') || !files[name]?.length) {
+        bad.push(String(name));
+        continue;
+      }
+      const blob = new Blob([files[name] as Uint8Array<ArrayBuffer>], {
+        type: MIME[name.split('.').pop()!] ?? '',
+      });
+      try {
+        if (typeof createImageBitmap === 'function') (await createImageBitmap(blob)).close();
+        photos.push(blob);
+      } catch {
+        bad.push(name);
+      }
+    }
+    visits.push({ ...withoutSync(row), note: typeof row.note === 'string' ? row.note : '', photos });
+  }
+  if (bad.length)
+    throw new BackupFormatError(
+      '사진 ' +
+        bad.length +
+        '개가 없거나 손상됐어요 (' +
+        bad[0] +
+        '). 기존 기록은 그대로예요. 원본 기기에서 다시 백업해 주세요.',
+    );
+  return visits;
+}
+
+export function importMessage(r: ImportResult) {
+  const notes: string[] = [];
+  const n = r.added + r.updated;
+  if (n) notes.push('기록 ' + n + '개를 가져왔어요');
+  const c = r.collection;
+  if (c && (c.cards || c.favorites || c.winners))
+    notes.push('카드 ' + c.cards + '장 · 찜 ' + c.favorites + '곳 · 우승 ' + c.winners + '곳 추가');
+  if (r.profile === 'added') notes.push('프로필 복원');
+  if (!notes.length) notes.push('새로 가져올 기록이 없어요');
+  if (r.profile === 'kept') notes.push('기존 프로필 유지');
+  return notes.join(' · ');
 }
 
 /**
@@ -145,38 +222,38 @@ export async function importBackup(db: PassportDB, bytes: Uint8Array): Promise<I
   }
   if (!isBackupV2(data)) throw new BackupFormatError('Euro Passport 백업 파일이 아니에요');
 
-  const visits: Visit[] = data.visits
-    .filter(isVisitRow)
-    .map(withoutSync)
-    .map((v) => ({
-      ...v,
-      note: typeof v.note === 'string' ? v.note : '',
-      createdAt: typeof v.createdAt === 'number' ? v.createdAt : Date.now(),
-      updatedAt: typeof v.updatedAt === 'number' ? v.updatedAt : Date.now(),
-      photos: (Array.isArray(v.photos) ? v.photos : [])
-        .filter((name) => typeof name === 'string' && files[name])
-        .map(
-          (name) =>
-            new Blob([files[name] as Uint8Array<ArrayBuffer>], { type: MIME[name.split('.').pop()!] ?? '' }),
-        ),
-    }));
-  const result = await mergeVisits(db, visits);
-  if (data.profile && !(await db.settings.get('profile'))) {
-    await db.settings.put({ key: 'profile', value: data.profile });
-  }
-  const progress = data.explore;
-  if (progress)
-    await db.transaction('rw', db.settings, async () => {
+  const visits = await unpackVisits(data, files);
+  if (data.profile && (typeof data.profile.name !== 'string' || typeof data.profile.homeCityId !== 'string'))
+    throw new BackupFormatError('프로필 형식이 맞지 않아요.');
+  return db.transaction('rw', db.visits, db.settings, db.tombstones, async () => {
+    const result: ImportResult = { ...(await restoreVisits(db, visits)), format: 'v1' };
+    if (data.profile) {
+      const current = await db.settings.get('profile');
+      if (!current) {
+        await db.settings.put({ key: 'profile', value: data.profile });
+        result.profile = 'added';
+      } else {
+        const old = current.value as Profile;
+        if (old.name !== data.profile.name || old.homeCityId !== data.profile.homeCityId)
+          result.profile = 'kept';
+      }
+    }
+    const progress = data.explore;
+    if (progress) {
       const state = ((await db.settings.get('explore'))?.value as Game | undefined) ?? empty();
+      result.collection = { cards: 0, favorites: 0, winners: 0 };
       for (const key of ['cards', 'favorites', 'winners'] as const) {
-        const incoming = progress[key];
+        const incoming = progress[key],
+          before = state[key].length;
         if (Array.isArray(incoming))
           state[key] = [...new Set([...state[key], ...incoming.filter((id) => ids.includes(id))])];
+        result.collection[key] = state[key].length - before;
       }
       state.revision++;
       await db.settings.put({ key: 'explore', value: state });
-    });
-  return { ...result, format: 'v1' };
+    }
+    return result;
+  });
 }
 
 /**
@@ -184,10 +261,8 @@ export async function importBackup(db: PassportDB, bytes: Uint8Array): Promise<I
  * 프로필(이름·홈 도시)은 남기고, v0 자동 이전 표시도 남겨 지운 기록이 v0에서 되살아나지 않게 한다
  */
 export async function deleteAllData(db: PassportDB): Promise<void> {
-  const ids = (await db.visits.toCollection().primaryKeys()) as string[];
-  await removeVisits(db, ids);
-  await db.transaction('rw', db.visits, db.lensCache, db.settings, async () => {
-    await db.visits.clear();
+  await db.transaction('rw', db.visits, db.lensCache, db.settings, db.tombstones, async () => {
+    await removeVisits(db, await db.visits.toCollection().primaryKeys());
     await db.lensCache.clear();
     // 새로 시작하면 배지와 기념도 다시 알린다
     await db.settings.put({ key: 'badgesSeen', value: [] });

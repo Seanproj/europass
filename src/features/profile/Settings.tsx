@@ -1,3 +1,4 @@
+import { importMessage } from '../../db/backup';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -107,8 +108,7 @@ export function Settings({
       const result = await importBackup(db, new Uint8Array(await file.arrayBuffer()));
       // 가져온 기록으로 얻은 배지는 알리지 않는다
       await markBadgesSeen(db);
-      const n = result.added + result.updated;
-      toast(n ? `기록 ${n}개를 가져왔어요` : '새로 가져올 기록이 없어요');
+      toast(importMessage(result));
     } catch (err) {
       toast(err instanceof BackupFormatError ? err.message : '백업을 가져오지 못했어요');
     } finally {
@@ -183,7 +183,9 @@ export function Settings({
             </span>
             <span className={styles.label}>
               오프라인 지도 미리 받기
-              <span className={styles.hint}>체크인하면 와이파이에서 그 도시 둘레 지도를 저장</span>
+              <span className={styles.hint}>
+                체크인 시 주변 지도 저장 · 연결 종류를 모르면 모바일 데이터가 사용될 수 있어요
+              </span>
             </span>
             <input
               type="checkbox"

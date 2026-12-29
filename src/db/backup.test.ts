@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDB, type PassportDB } from './db';
-import { strToU8, unzipSync } from 'fflate';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import { BackupFormatError, deleteAllData, exportBackup, importBackup, importV0Backup } from './backup';
 import type { Visit } from './types';
 
@@ -151,6 +151,14 @@ describe('백업 zip', () => {
     expect(result.added).toBe(2);
   });
 
+  it('사진이 하나라도 누락되면 다른 방문도 쓰지 않는다', async () => {
+    await db.visits.bulkPut(visits);
+    const files = unzipSync(await exportBackup(db));
+    delete files['photos/v1-1.jpg'];
+    await db.visits.clear();
+    await expect(importBackup(db, zipSync(files))).rejects.toThrow('사진 1개');
+    expect(await db.visits.count()).toBe(0);
+  });
   it('깨진 파일은 거절한다', async () => {
     await expect(importBackup(db, new Uint8Array([0x50, 0x4b, 0, 0]))).rejects.toBeInstanceOf(
       BackupFormatError,
@@ -166,8 +174,8 @@ it('탐험 수집품과 찜 백업·전체 삭제·중복 복원, 방문은 만�
   const bytes = await exportBackup(db);
   await deleteAllData(db);
   expect(await db.settings.get('explore')).toBeUndefined();
-  await importBackup(db, bytes);
-  await importBackup(db, bytes);
+  expect((await importBackup(db, bytes)).collection).toEqual({ cards: 2, favorites: 1, winners: 1 });
+  expect((await importBackup(db, bytes)).collection).toEqual({ cards: 0, favorites: 0, winners: 0 });
   expect((await db.settings.get('explore'))?.value).toEqual({ ...state, revision: 2 });
   expect(await db.visits.count()).toBe(0);
 });

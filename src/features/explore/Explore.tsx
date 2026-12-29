@@ -160,7 +160,9 @@ export default function Explore() {
                 ? 'CUP WINNER'
                 : g.cards.includes(id)
                   ? 'EXPLORER • ' + String(ids.indexOf(id) + 1).padStart(3, '0')
-                  : 'WISH LIST'
+                  : g.favorites.includes(id)
+                    ? 'WISH LIST'
+                    : '발견한 도시'
           }
         />
         {places[name(id)] && !rare && <p className={s.note}>랜드마크 · {landmark(id)[1]}</p>}

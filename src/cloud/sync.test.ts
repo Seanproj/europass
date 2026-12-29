@@ -5,6 +5,7 @@ import type { Visit } from '../db/types';
 import { checkIn } from '../features/checkin/checkin';
 import { updateVisit } from '../features/collection/visitEdits';
 import { MemoryCloud, memoryRemote } from './memoryCloud';
+import { importBackup, exportBackup } from '../db/backup';
 import { pendingCount, syncOnce } from './sync';
 
 let n = 0;
@@ -114,11 +115,24 @@ describe('기기 간 동기화', () => {
     });
   });
 
-  it('다른 계정으로 로그인하면 이 기기 기록을 그 계정에 새로 올린다', async () => {
+  it('계정 전환 시 기존 기록 업로드를 차단한다', async () => {
     await checkIn(a, 'it-rome', '2026-06-01');
     await syncOnce(a, remoteA());
-    expect(await syncOnce(a, memoryRemote(cloud, 'user-2'))).toMatchObject({ pushed: 1 });
-    expect(cloud.pull('user-2', null).rows).toHaveLength(1);
+    await expect(syncOnce(a, memoryRemote(cloud, 'user-2'))).rejects.toThrow('다른 계정');
+    expect(cloud.pull('user-2', null).rows).toHaveLength(0);
+    expect(await syncOnce(a, remoteA())).toMatchObject({ pushed: 0 });
+  });
+  it.each([true, false])('삭제 전파 여부 %s 에 관계없이 복원 후 새 기기에서도 보인다', async (sent) => {
+    await checkIn(a, 'it-rome', '2026-06-01');
+    await syncOnce(a, remoteA());
+    const zip = await exportBackup(a);
+    await removeVisits(a, await a.visits.toCollection().primaryKeys());
+    if (sent) await syncOnce(a, remoteA());
+    await importBackup(a, zip);
+    expect(await a.tombstones.count()).toBe(0);
+    await syncOnce(a, remoteA());
+    await syncOnce(b, remoteB());
+    expect(await b.visits.count()).toBe(1);
   });
 });
 
