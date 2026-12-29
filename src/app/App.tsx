@@ -37,7 +37,8 @@ export function App() {
   const intro = useUI((s) => s.intro);
   const pageOpen = route.kind === 'explore' || profileOpen || route.kind === 'wrap' || intro;
   const sheetFull = useUI((s) => s.sheetSnap === 'full');
-  const mapStarted = useMapStart();
+  const ready = useUI((s) => s.startupReady);
+  const mapStarted = useMapStart(ready && !intro && route.kind !== 'explore');
   return (
     <MotionConfig reducedMotion="user">
       <div className={styles.app}>
@@ -92,9 +93,10 @@ export function App() {
  * 지도(MapLibre + 안개)는 무거워서, 시트와 알약이 먼저 그려지고 브라우저가 한숨 돌린 뒤에 불러온다
  * (첫 화면이 빨리 뜨고, 그사이 손가락 입력이 막히지 않게). 늦어도 1.5초 안에는 시작
  */
-function useMapStart(): boolean {
+function useMapStart(visible: boolean): boolean {
   const [started, setStarted] = useState(false);
   useEffect(() => {
+    if (!visible || started) return;
     const start = () => setStarted(true);
     // 첫 그림이 화면에 나간 다음 프레임 이후
     let idle = 0;
@@ -109,6 +111,6 @@ function useMapStart(): boolean {
       if (typeof cancelIdleCallback === 'function') cancelIdleCallback(idle);
       clearTimeout(idle);
     };
-  }, []);
+  }, [visible, started]);
   return started;
 }

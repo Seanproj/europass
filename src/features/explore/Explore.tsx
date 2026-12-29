@@ -30,19 +30,22 @@ import {
   answer,
   type Game,
 } from './game';
+import { Shortcuts, Rare, Taste } from './CollectionExtras';
+import { editions } from './rewards';
+import { landmark } from './landmarks';
 import { Scene } from './Scene';
 import s from './Explore.module.css';
 
-type Page = 'home' | 'cup' | 'quiz' | 'cards';
+type Page = 'home' | 'cup' | 'quiz' | 'cards' | 'taste' | 'rare';
 const tabs = ['탐험 카드', '찜한 도시', '역대 우승'];
 const name = (id: string) => getCity(id)!.name.ko;
 const country = (id: string) => getCountry(getCity(id)!.country)!.name.ko;
-const label = (id: string) => places[name(id)]?.[1] ?? getCity(id)!.name.local;
-function Card({ id, tag }: { id: string; tag: string }) {
+const label = (id: string) => places[name(id)]?.[1] ?? landmark(id)[1];
+function Card({ id, tag, rare = false }: { id: string; tag: string; rare?: boolean }) {
   const city = getCity(id)!;
   return (
-    <div className={s.card}>
-      <Scene id={id} />
+    <div className={rare ? s.special : s.card}>
+      <Scene id={id} rare={rare} />
       <div className={s.caption}>
         <small>{tag}</small>
         <strong>{name(id)}</strong>
@@ -50,7 +53,7 @@ function Card({ id, tag }: { id: string; tag: string }) {
           <Flag code={city.country} size={16} visited alt="" />
           {country(id)}
         </span>
-        <p>{label(id)}</p>
+        <p>{rare ? landmark(id)[1] : label(id)}</p>
       </div>
     </div>
   );
@@ -60,6 +63,8 @@ export default function Explore() {
   const [page, setPage] = useState<Page>('home');
   const [tab, setTab] = useState(0);
   const [selected, select] = useState('');
+  const [unlocked, announce] = useState('');
+  const [limit, setLimit] = useState(12);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [today, setToday] = useState(todayISO);
@@ -79,6 +84,8 @@ export default function Explore() {
   const list = [g.cards, g.favorites, g.winners][tab]!;
   function change(p: Page) {
     select('');
+    announce('');
+    setLimit(12);
     setPage(p);
   }
   function back() {
@@ -104,7 +111,15 @@ export default function Explore() {
         if ((current?.revision ?? 0) !== g.revision) throw new Error('conflict');
         await db.settings.put({ key: 'explore', value: { ...next, revision: g.revision + 1 } });
       });
+      const previous = editions(g);
       if (p) change(p);
+      else if (next.cup !== g.cup || next.quiz !== g.quiz)
+        announce(
+          editions(next)
+            .filter((e, j) => e.unlocked && !previous[j]!.unlocked)
+            .map((e) => e.title)
+            .join(' · '),
+        );
     } catch (e) {
       setError(
         e instanceof Error && e.message === 'conflict'
@@ -131,18 +146,23 @@ export default function Explore() {
     );
   }
   function detail(id: string) {
+    const rare = page === 'rare' ? editions(g).find((e) => e.id === id && e.unlocked) : undefined;
     return (
       <>
         <Card
           id={id}
+          rare={!!rare}
           tag={
-            g.winners.includes(id)
-              ? 'CUP WINNER'
-              : g.cards.includes(id)
-                ? 'EXPLORER • ' + String(ids.indexOf(id) + 1).padStart(3, '0')
-                : 'WISH LIST'
+            rare
+              ? '✦ RARE 0' + rare.number + ' · ' + rare.title
+              : g.winners.includes(id)
+                ? 'CUP WINNER'
+                : g.cards.includes(id)
+                  ? 'EXPLORER • ' + String(ids.indexOf(id) + 1).padStart(3, '0')
+                  : 'WISH LIST'
           }
         />
+        {places[name(id)] && !rare && <p className={s.note}>랜드마크 · {landmark(id)[1]}</p>}
         <div className={s.actions}>
           {favorite(id)}
           <button className={s.secondary} onClick={() => navigate({ kind: 'city', id })}>
@@ -179,7 +199,14 @@ export default function Explore() {
         <h1 tabIndex={-1} ref={title}>
           {selected
             ? name(selected)
-            : { home: '오늘의 탐험', cup: '여행지 월드컵', quiz: '도시 퀴즈', cards: '내 탐험 수첩' }[page]}
+            : {
+                home: '오늘의 탐험',
+                cup: '여행지 월드컵',
+                quiz: '도시 퀴즈',
+                cards: '내 탐험 수첩',
+                rare: '희귀 카드',
+                taste: '나의 여행 취향',
+              }[page]}
         </h1>
         {error && <p role="alert">{error}</p>}
         {!state ? (
@@ -190,6 +217,8 @@ export default function Explore() {
               detail(selected)
             ) : (
               <>
+                {page === 'rare' && <Rare g={g} show={select} />}
+                {page === 'taste' && <Taste g={g} show={select} play={() => change('cup')} />}
                 {page === 'home' && (
                   <>
                     <div className={s.goal}>
@@ -245,6 +274,7 @@ export default function Explore() {
                       </div>
                       <ChevronRight />
                     </button>
+                    <Shortcuts g={g} open={change} />
                     <p className={s.note}>
                       월드컵 우승과 퀴즈 정답으로 카드를 모아요. 탐험은 실제 방문 도장과 여권 점수에 영향을
                       주지 않아요.
@@ -291,7 +321,15 @@ export default function Explore() {
                       <p role="status">
                         <Trophy size={18} /> 가장 가고 싶은 도시 · 우승 카드 보유
                       </p>
+                      {unlocked && (
+                        <button className={s.earned} onClick={() => change('rare')}>
+                          ✦ 희귀 카드 획득 · {unlocked} →
+                        </button>
+                      )}
                       {detail(champion)}
+                      <button className={s.secondary} onClick={() => change('taste')}>
+                        여행 취향 분석 보기
+                      </button>
                       <button className={s.primary} onClick={() => update({ ...g, cup: undefined })}>
                         다른 대진으로 다시 하기
                       </button>
@@ -375,6 +413,17 @@ export default function Explore() {
                             ? '정답! 탐험 카드에 담았어요.'
                             : '정답은 ' + country(city.id) + ' · 세 문제 뒤에 다시 만나요.'}
                         </strong>
+                        <button className={s.reveal} onClick={() => select(city.id)}>
+                          <Scene id={city.id} />
+                          <span>
+                            {city.name.ko} · {landmark(city.id)[1]} →
+                          </span>
+                        </button>
+                        {unlocked && (
+                          <button className={s.earned} onClick={() => change('rare')}>
+                            ✦ 희귀 카드 획득 · {unlocked} →
+                          </button>
+                        )}
                         {q.count === 5 && <p>이번 라운드에서 5문제 중 {q.correct}문제를 맞혔어요.</p>}
                         <button className={s.primary} onClick={() => update({ ...g, quiz: nextQuestion(q) })}>
                           {q.count === 5 ? '다섯 문제 더 풀기' : '다음 문제'}
@@ -394,7 +443,14 @@ export default function Explore() {
                   <>
                     <div className={s.tabs}>
                       {tabs.map((t, i) => (
-                        <button aria-pressed={tab === i} key={t} onClick={() => setTab(i)}>
+                        <button
+                          aria-pressed={tab === i}
+                          key={t}
+                          onClick={() => {
+                            setLimit(12);
+                            setTab(i);
+                          }}
+                        >
                           {t}
                         </button>
                       ))}
@@ -403,6 +459,11 @@ export default function Explore() {
                       {tabs[tab]} {list.length}
                       {tab === 0 ? ' / ' + ids.length + '장' : '곳'}
                     </p>
+                    {tab === 0 && (
+                      <button className={s.earned} onClick={() => change('rare')}>
+                        ✦ 희귀 카드 {editions(g).filter((e) => e.unlocked).length} / 6 · 획득 조건 보기
+                      </button>
+                    )}
                     {list.length === 0 ? (
                       <>
                         <p className={s.note}>
@@ -420,7 +481,7 @@ export default function Explore() {
                       </>
                     ) : (
                       <div className={s.grid}>
-                        {list.map((id) => (
+                        {list.slice(0, limit).map((id) => (
                           <button key={id} onClick={() => select(id)}>
                             <Card
                               id={id}
@@ -435,6 +496,11 @@ export default function Explore() {
                           </button>
                         ))}
                       </div>
+                    )}
+                    {list.length > limit && (
+                      <button className={s.primary} onClick={() => setLimit((n) => n + 12)}>
+                        더 보기 · {list.length - limit}장 남음
+                      </button>
                     )}
                   </>
                 )}

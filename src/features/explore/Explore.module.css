@@ -418,3 +418,143 @@
 .reminder form {
   padding-bottom: 12px;
 }
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.shortcuts button,
+.page .earned,
+.page .foil,
+.special,
+.analysis {
+  background: linear-gradient(125deg, #2c2552, #191b35);
+  color: #fff3c7;
+  border: 1px solid #be954a;
+}
+.shortcuts button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  padding: 14px;
+  text-align: left;
+  gap: 7px;
+  font-size: 14px;
+}
+.shortcuts strong {
+  font-size: 17px;
+  grid-column: span 2;
+  color: white;
+}
+.shortcuts button + button,
+.analysis {
+  background: linear-gradient(140deg, #13594e, #113636);
+  border-color: #3a7768;
+}
+.page .earned,
+.page .reveal {
+  width: 100%;
+  margin: 12px 0;
+  padding: 10px;
+  font-size: 14px;
+}
+.page .reveal {
+  background: var(--surface);
+  text-align: left;
+  justify-content: flex-start;
+  border: 1px solid var(--line);
+  gap: 12px;
+}
+.reveal > svg {
+  max-width: 32%;
+  border-radius: 8px;
+}
+.page .foil,
+.special {
+  padding: 10px;
+  justify-content: flex-start;
+  border-radius: 16px;
+  box-shadow:
+    inset 0 0 0 4px #232345,
+    inset 0 0 0 5px #ffe0a18f,
+    0 6px 12px #23165013;
+  gap: 7px;
+}
+.foil > div {
+  position: relative;
+}
+.foil small {
+  margin: 4px;
+  font-size: 12px;
+}
+.foil strong {
+  font-size: 17px;
+}
+.foil span {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.55;
+}
+.foil progress {
+  margin: auto 0 0;
+  background: #555577;
+}
+.foil progress::-webkit-progress-value {
+  background: #ffde86;
+}
+.foil:disabled > div > svg:first-child {
+  filter: grayscale(100%);
+  opacity: 0.45;
+}
+.foil > div > svg:nth-child(2) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: white;
+  filter: drop-shadow(0 1px 4px #000);
+}
+.special > svg,
+.foil > div > svg:first-child {
+  border-radius: 9px;
+}
+.special .caption small {
+  color: #ffdc84;
+  border-color: #ffc972;
+}
+.special .caption strong {
+  font-size: 30px;
+}
+.analysis {
+  padding: 20px;
+  border-radius: 20px;
+}
+.analysis h2 {
+  font-size: 25px;
+  color: white;
+}
+.analysis progress::-webkit-progress-value {
+  background: #ffe486;
+}
+.page .theme div {
+  flex: 1;
+}
+.theme p {
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+.page .actions + .secondary {
+  width: 100%;
+  margin-top: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .special,
+  .earned {
+    animation: appear 0.38s ease-out;
+  }
+  @keyframes appear {
+    from {
+      transform: translateY(6px);
+      opacity: 0.4;
+    }
+  }
+}
