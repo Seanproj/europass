@@ -1,3 +1,4 @@
+import { defaultFrame, photoRect, type Framing } from './framing';
 import { getCountry } from '../../data/cities';
 import { places } from '../explore/game';
 import { type Story } from './story';
@@ -56,12 +57,29 @@ function sprite(c: Context, img: HTMLImageElement, x: number, y: number, w: numb
     h = (w * sh) / sw;
   c.drawImage(img, (n % 4) * sw, Math.floor(n / 4) * sh, sw, sh, x - w / 2, y - h / 2, w, h);
 }
-function cover(c: Context, img: HTMLImageElement, t: number) {
+export function drawPhoto(
+  c: Context,
+  img: HTMLImageElement,
+  t: number,
+  frame: Framing = defaultFrame(img.naturalWidth, img.naturalHeight),
+) {
   const w = img.naturalWidth,
-    h = img.naturalHeight,
-    k = Math.max(720 / w, 1280 / h) * (1 + 0.12 * t);
-  c.drawImage(img, (720 - w * k) / 2, (1280 - h * k) / 2, w * k, h * k);
+    h = img.naturalHeight;
+  const rect = photoRect(w, h, frame, t);
+  c.fillStyle = '#0c1016';
+  c.fillRect(0, 0, 720, 1280);
+  if (frame.fit) {
+    const k = Math.max(720 / w, 1280 / h) * 1.12;
+    c.save();
+    c.globalAlpha = 0.28;
+    c.drawImage(img, (720 - w * k) / 2, (1280 - h * k) / 2, w * k, h * k);
+    c.restore();
+  }
+  c.drawImage(img, rect.left, rect.top, rect.width, rect.height);
   band(c, '#0c11204a', '#090b1acc');
+  c.fillStyle = '#0c1016';
+  c.fillRect(0, 0, 720, 92);
+  c.fillRect(0, 1188, 720, 92);
 }
 function burst(c: Context, x: number, y: number, r: number, t: number, n: number, color: string) {
   c.fillStyle = color;
@@ -163,10 +181,7 @@ export function paint(c: Context, story: Story, images: HTMLImageElement[], seco
   c.save();
   if (wrap) wrapped(c, story, j, t);
   else if (film) {
-    cover(c, img, first || last ? 1 - t : t);
-    c.fillStyle = '#0c1016';
-    c.fillRect(0, 0, 720, 92);
-    c.fillRect(0, 1188, 720, 92);
+    drawPhoto(c, img, first || last ? 1 - t : t, stop.frame);
     label(c, 181, 'E U R O    P A S S P O R T', 21);
     label(c, 694, first ? 'P R O L O G U E' : last ? 'E P I L O G U E' : country, 26, paper);
     label(c, 804 + y, first ? intro : last ? 'Still with me' : city.name.en, 97, white, 360, 594, true);

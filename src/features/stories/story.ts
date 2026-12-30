@@ -1,3 +1,4 @@
+import type { Framing } from './framing';
 import { getCity } from '../../data/cities';
 import type { City } from '../../data/types';
 import type { Visit } from '../../db/types';
@@ -11,7 +12,14 @@ export const styles = {
   'Travel-Wrapped': ['여행 결산', '방문 기록을 숫자로 한눈에'],
 } as const;
 export type Style = keyof typeof styles;
-export type Stop = { visitId?: string; city: City; caption: string; photo?: Blob; date?: string };
+export type Stop = {
+  frame?: Framing;
+  visitId?: string;
+  city: City;
+  caption: string;
+  photo?: Blob;
+  date?: string;
+};
 export type Story = {
   style: Style;
   title: string;

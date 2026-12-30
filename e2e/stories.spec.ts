@@ -83,3 +83,45 @@ test('편집 중 닫기와 뒤로 가기를 취소하면 제목이 유지된다'
   await page.getByRole('dialog').getByLabel('닫기').click();
   await expect(title).toHaveCount(0);
 });
+
+test('도시를 교체하거나 취소해도 자막이 남는다', async ({ page }) => {
+  await page.goto('/?explore');
+  await page.getByText('나만의 여행 영상 만들기').click();
+  const d = page.getByRole('dialog');
+  await d.getByLabel('리스본 자막').fill('해 질 무렵');
+  await d.getByLabel('리스본 교체').click();
+  await d.getByLabel('교체 취소').click();
+  await expect(d.getByLabel('리스본 자막')).toHaveValue('해 질 무렵');
+  await d.getByLabel('리스본 교체').click();
+  await d.getByLabel('영상 도시 검색').fill('프라하');
+  await d.getByText('교체 · 프라하', { exact: true }).click();
+  await expect(d.getByLabel('프라하 자막')).toHaveValue('해 질 무렵');
+  await expect(d.getByLabel('리스본 자막')).toHaveCount(0);
+});
+
+test('시네마틱 구도를 편집하고 공유를 취소해도 다시 편집할 수 있다', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'canShare', { value: () => true });
+    Object.defineProperty(navigator, 'share', {
+      value: async () => {
+        throw new DOMException('cancel', 'AbortError');
+      },
+    });
+  });
+  await page.goto('/?explore');
+  await page.getByText('나만의 여행 영상 만들기').click();
+  const d = page.getByRole('dialog');
+  await d.getByText('시네마틱', { exact: true }).click();
+  await d.getByText('+ 리스본', { exact: true }).click();
+  await d
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'one.jpg', mimeType: 'image/jpeg', buffer: await makeJpeg(page) });
+  await expect(d.getByText('전체 보기', { exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await d.getByText('화면 채우기').click();
+  await d.getByLabel('리스본 좌우 초점').fill('90');
+  await d.getByText('15초 영상 만들기').click();
+  await d.getByRole('button', { name: '공유', exact: true }).click({ timeout: 45000 });
+  await expect(d.getByText(/공유를 취소했어요/)).toBeVisible();
+  await d.getByText('다시 편집').click();
+  await expect(d.getByLabel('리스본 좌우 초점')).toHaveValue('90');
+});
