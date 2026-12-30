@@ -9,20 +9,40 @@ export interface Room {
   cities: string[];
   expires: number;
 }
+export interface Match {
+  cities: string[];
+  counts: number[];
+  winner: string;
+}
+export interface Bracket {
+  seed: string[];
+  games: Match[];
+}
 export interface Result {
+  cup?: Bracket;
   id: string;
   cities: string[];
   counts: number[];
   mine: string | null;
   expires: number;
 }
+export class Changed extends Error {}
 export class Closed extends Error {}
 export const linkFor = (id: string) => new URL('?explore&poll=' + encodeURIComponent(id), location.href).href;
 
 type RequestData =
-  | { action: 'create'; cities: string[]; owner: string; voter: string }
-  | { action: 'read' | 'undo'; id: string; voter: string }
-  | { action: 'vote'; id: string; choice: string; voter: string }
+  | { action: 'create'; cup?: boolean; cities: string[]; owner: string; voter: string }
+  | { action: 'read' | 'undo'; match?: number; id: string; voter: string }
+  | {
+      action: 'advance';
+      id: string;
+      owner: string;
+      voter: string;
+      match: number;
+      counts: number[];
+      choice: string;
+    }
+  | { action: 'vote'; match?: number; id: string; choice: string; voter: string }
   | { action: 'delete'; id: string; owner: string; voter: string };
 
 async function request(data: RequestData) {
@@ -33,9 +53,41 @@ async function request(data: RequestData) {
     body: JSON.stringify(data),
     signal: AbortSignal.timeout(12000),
   });
+  if (response.status === 409) throw new Changed();
   if (response.status === 404) throw new Closed();
   if (!response.ok) throw Error('poll');
   return response.json();
+}
+function validCup({ cup, cities }: Result) {
+  if (
+    !cup ||
+    !Array.isArray(cup.seed) ||
+    cup.seed.length !== 8 ||
+    new Set(cup.seed).size !== 8 ||
+    !cup.seed.every((id) => typeof id === 'string' && getCity(id)) ||
+    !Array.isArray(cup.games) ||
+    cup.games.length > 7
+  )
+    return false;
+  const queue = [...cup.seed];
+  for (const game of cup.games) {
+    if (
+      !game ||
+      !Array.isArray(game.cities) ||
+      game.cities.length !== 2 ||
+      game.cities[0] !== queue.shift() ||
+      game.cities[1] !== queue.shift() ||
+      !Array.isArray(game.counts) ||
+      game.counts.length !== 2 ||
+      !game.counts.every((n) => Number.isSafeInteger(n) && n >= 0) ||
+      !Math.max(...game.counts) ||
+      game.counts[game.cities.indexOf(game.winner)] !== Math.max(...game.counts)
+    )
+      return false;
+    queue.push(game.winner);
+  }
+  const pair = cup.games[6]?.cities ?? queue;
+  return cities.length === 2 && cities[0] === pair[0] && cities[1] === pair[1];
 }
 export async function result(data: Exclude<RequestData, { action: 'delete' }>): Promise<Result> {
   const x = await request(data);
@@ -51,6 +103,7 @@ export async function result(data: Exclude<RequestData, { action: 'delete' }>): 
     !Array.isArray(x.counts) ||
     x.counts.length !== x.cities.length ||
     !x.counts.every((n: number) => Number.isSafeInteger(n) && n >= 0) ||
+    (x.cup !== undefined && !validCup(x)) ||
     (x.mine !== null && !x.cities.includes(x.mine))
   )
     throw Error('poll');
@@ -77,8 +130,14 @@ async function retain(room: Room) {
 export async function create(cities: string[]) {
   const voter = crypto.randomUUID(),
     owner = crypto.randomUUID();
-  const x = await result({ action: 'create', cities, voter, owner });
-  const room = { id: x.id, cities: x.cities, expires: x.expires, voter, owner };
+  const x = await result({
+    action: 'create',
+    cities,
+    voter,
+    owner,
+    ...(cities.length === 8 ? { cup: true } : {}),
+  });
+  const room = { id: x.id, cities: x.cup?.seed ?? x.cities, expires: x.expires, voter, owner };
   try {
     return await retain(room);
   } catch (e) {
@@ -92,7 +151,7 @@ export async function join(id: string) {
   if (saved) return saved;
   const voter = crypto.randomUUID();
   const x = await result({ action: 'read', id, voter });
-  return retain({ id, voter, cities: x.cities, expires: x.expires });
+  return retain({ id, voter, cities: x.cup?.seed ?? x.cities, expires: x.expires });
 }
 export async function forget(id: string) {
   await db.transaction('rw', db.settings, async () =>

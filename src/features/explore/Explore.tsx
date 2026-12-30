@@ -376,6 +376,7 @@ export default function Explore({ invite }: { invite?: string }) {
                         더 가고 싶은 곳을 골라 보세요. 일곱 번 고르면 우승 도시가 탐험 카드가 돼요. 같은
                         테마에 다시 도전하면 새로운 여덟 도시를 만나요.
                       </p>
+                      <PollButton cupFirst initial={[]} />
                       {['모두 섞기', ...themes].map((t, j) => (
                         <button key={t} className={s.theme} onClick={() => update(beginCup(g, j - 1))}>
                           <Scene

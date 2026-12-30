@@ -57,6 +57,25 @@ export async function exportVideo(
   progress: (n: number) => void,
   hd: boolean,
 ) {
+  return encodeFilm(
+    (ctx, t) => paint(ctx, story, images, t),
+    story.style,
+    story.title + story.stops.map((x) => x.caption).join(''),
+    sound,
+    signal,
+    progress,
+    hd,
+  );
+}
+export async function encodeFilm(
+  draw: (ctx: CanvasRenderingContext2D, t: number) => void,
+  style: string,
+  glyphs: string,
+  sound: boolean,
+  signal: AbortSignal,
+  progress: (n: number) => void,
+  hd = false,
+) {
   const { createH264MP4WorkerEncoder } = await import('h264-mp4-encoder');
   const canvas = document.createElement('canvas');
   canvas.width = hd ? 1080 : 720;
@@ -64,9 +83,7 @@ export async function exportVideo(
   const c = canvas.getContext('2d', { alpha: false, willReadFrequently: true })!;
   if (hd) c.scale(1.5, 1.5);
   await Promise.all([
-    document.fonts
-      .load('700 36px "Pretendard Variable"', story.title + story.stops.map((x) => x.caption).join(''))
-      .catch(() => []),
+    document.fonts.load('700 36px "Pretendard Variable"', glyphs).catch(() => []),
     document.fonts.ready,
   ]);
   signal.throwIfAborted();
@@ -83,7 +100,7 @@ export async function exportVideo(
   try {
     if (sound) {
       try {
-        const res = await fetch(base + story.style + '.aac', { signal });
+        const res = await fetch(base + style + '.aac', { signal });
         if (!res.ok) throw Error('effect');
         attachSound(encoder, new Uint8Array(await res.arrayBuffer()));
       } catch {
@@ -93,7 +110,7 @@ export async function exportVideo(
     }
     for (let frame = 0; frame < 360; frame++) {
       signal.throwIfAborted();
-      paint(c, story, images, frame / 24);
+      draw(c, frame / 24);
       await encoder.addFrame(canvas);
       if (frame % 6 === 0) {
         progress(Math.floor(frame / 3.6));
@@ -101,7 +118,7 @@ export async function exportVideo(
       }
     }
     const bytes = await encoder.finalize();
-    return new File([new Uint8Array(bytes)], 'EuroPassport-' + story.style + '.mp4', { type: 'video/mp4' });
+    return new File([new Uint8Array(bytes)], 'EuroPassport-' + style + '.mp4', { type: 'video/mp4' });
   } finally {
     encoder.delete();
   }

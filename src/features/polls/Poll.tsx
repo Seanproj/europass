@@ -1,3 +1,6 @@
+import { startCup, themes } from '../explore/game';
+import { Changed } from './api';
+import { ResultFilm } from './ResultFilm';
 import { createPortal } from 'react-dom';
 import { useState, useRef, useEffectEvent, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -23,7 +26,7 @@ function Ballot({ id, back }: { id: string; back: () => void }) {
   const [closed, setClosed] = useState(false);
   const [message, setMessage] = useState('');
   const link = linkFor(id);
-  async function refresh(action: 'read' | 'vote' | 'undo' | 'delete' = 'read', choice = '') {
+  async function refresh(action: 'read' | 'vote' | 'undo' | 'delete' | 'advance' = 'read', choice = '') {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
@@ -36,9 +39,31 @@ function Ballot({ id, back }: { id: string; back: () => void }) {
         return;
       }
       const voter = current.voter;
-      const response = await result(
-        action === 'vote' ? { action, id, voter, choice } : { action, id, voter },
-      );
+      const match = data?.cup?.games.length;
+      let response: Result;
+      try {
+        if (action === 'advance') {
+          if (!current.owner || !data || match === undefined) return;
+          response = await result({
+            action,
+            id,
+            voter,
+            match,
+            choice,
+            owner: current.owner,
+            counts: data.counts,
+          });
+        } else
+          response = await result(
+            action === 'vote' ? { action, id, voter, choice, match } : { action, id, voter, match },
+          );
+      } catch (e) {
+        if (!(e instanceof Changed)) throw e;
+        setData(await result({ action: 'read', id, voter }));
+        setMessage('경기나 득표수가 바뀌었어요. 최신 결과를 확인해 주세요.');
+        return;
+      }
+      if (response.cup?.games.length !== match) setMessage('');
       setData(response);
       setError('');
       if (action === 'vote') setMessage(name(choice) + '에 투표했어요.');
@@ -76,6 +101,10 @@ function Ballot({ id, back }: { id: string; back: () => void }) {
         </button>
       </>
     );
+  const cup = data?.cup;
+  const n = cup?.games.length ?? 0;
+  const champion = cup?.games[6]?.winner;
+  const stage = n < 4 ? '8강' : n < 6 ? '준결승' : '결승';
   const total = data?.counts.reduce((sum, n) => sum + n, 0) ?? 0;
   const high = data ? Math.max(...data.counts) : 0;
   const leaders = data?.cities.filter((_, i) => data.counts[i] === high) ?? [];
@@ -86,18 +115,27 @@ function Ballot({ id, back }: { id: string; back: () => void }) {
       {data && room && (
         <>
           <div className={s.ticket}>
-            <small>GROUP TRIP / {total}표</small>
+            <small>
+              {cup ? (champion ? '월드컵 종료 · 결승' : stage + ' · ' + (n + 1) + ' / 7') : 'GROUP TRIP'} ·{' '}
+              {total}표
+            </small>
             <strong>
-              {!total
-                ? '같이 어디로 갈까요?'
-                : leaders.length > 1
-                  ? '공동 1위 · ' + leaders.map(name).join(' · ')
-                  : '현재 1위 · ' + name(leaders[0]!)}
+              {champion
+                ? '우승 · ' + name(champion)
+                : !total
+                  ? '같이 어디로 갈까요?'
+                  : leaders.length > 1
+                    ? '공동 1위 · ' + leaders.map(name).join(' · ')
+                    : '현재 1위 · ' + name(leaders[0]!)}
             </strong>
             <span>
-              {data.mine
-                ? '다른 도시를 누르면 내 표가 옮겨져요.'
-                : '가장 가고 싶은 도시 한 곳을 눌러 주세요.'}
+              {champion
+                ? leaders.length > 1
+                  ? '결승 동점 · 개설자 선택'
+                  : '우리의 다음 여행지가 정해졌어요.'
+                : data.mine
+                  ? '다른 도시를 누르면 내 표가 옮겨져요.'
+                  : '가장 가고 싶은 도시 한 곳을 눌러 주세요.'}
             </span>
           </div>
           {data.cities.map((city, i) => {
@@ -108,7 +146,7 @@ function Ballot({ id, back }: { id: string; back: () => void }) {
                 key={city}
                 className={s.city}
                 aria-pressed={mine}
-                disabled={busy}
+                disabled={busy || !!champion}
                 onClick={() => {
                   if (!mine) void refresh('vote', city);
                 }}
@@ -129,6 +167,65 @@ function Ballot({ id, back }: { id: string; back: () => void }) {
               </button>
             );
           })}
+          {cup &&
+            !champion &&
+            (room.owner ? (
+              <div className={s.host}>
+                <small>
+                  {!total
+                    ? '한 표 이상 모이면 개설자가 결과를 확정할 수 있어요.'
+                    : leaders.length > 1
+                      ? '동점이에요. 개설자가 한 도시를 선택해 주세요.'
+                      : '친구들이 모두 투표하면 결과를 확정해 주세요.'}
+                </small>
+                {total > 0 &&
+                  leaders.map((id) => (
+                    <button
+                      key={id}
+                      disabled={busy}
+                      className={ui.primary}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            name(id) +
+                              (n === 6 ? ' 우승' : ' 승리') +
+                              '을 확정할까요? 이 경기의 투표가 마감돼요.',
+                          )
+                        )
+                          void refresh('advance', id);
+                      }}
+                    >
+                      {name(id)} {n === 6 ? '우승 확정' : '승리 확정'}
+                    </button>
+                  ))}
+              </div>
+            ) : (
+              <small>개설자가 확정하면 다음 경기가 열려요.</small>
+            ))}
+          {cup && (
+            <details className={s.bracket}>
+              <summary>전체 대진표 · {n}/7 경기 완료</summary>
+              {Array.from({ length: 7 }, (_, i) => {
+                const pair = [...cup.seed, ...cup.games.map((g) => g.winner)].slice(2 * i, 2 * i + 2);
+                const game = cup.games[i];
+                return (
+                  <div key={i}>
+                    <small>{i < 4 ? '8강' : i < 6 ? '준결승' : '결승'}</small>
+                    <span>{[0, 1].map((j) => (pair[j] ? name(pair[j]!) : '미정')).join(' · ')}</span>
+                    <b>
+                      {game
+                        ? game.counts.join(' : ') +
+                          (game.counts[0] === game.counts[1] ? ' · ' + name(game.winner) + ' 승' : '')
+                        : i === n
+                          ? '진행 중'
+                          : '대기'}
+                    </b>
+                  </div>
+                );
+              })}
+            </details>
+          )}
+          {total > 0 && (!cup || champion) && <ResultFilm data={data} />}
           <div className={s.row}>
             <button
               className={ui.primary}
@@ -151,7 +248,11 @@ function Ballot({ id, back }: { id: string; back: () => void }) {
                   try {
                     await navigator.share({
                       title: '같이 어디로 갈까요?',
-                      text: data.cities.map(name).join(' · ') + ' 중에 골라 주세요.',
+                      text: champion
+                        ? '우리의 여행지 월드컵 결과를 확인해 보세요.'
+                        : cup
+                          ? '여행지 월드컵에서 다음 여행지를 함께 골라 주세요.'
+                          : data.cities.map(name).join(' · ') + ' 중에 골라 주세요.',
                       url: link,
                     });
                   } catch (e) {
@@ -173,7 +274,8 @@ function Ballot({ id, back }: { id: string; back: () => void }) {
           />
           <span role="status">{message}</span>
           <small>
-            링크를 가진 누구나 참여하고 결과를 볼 수 있어요. 브라우저별 한 표로 집계하며 15초마다 갱신해요.{' '}
+            링크를 가진 누구나 참여하고 결과를 볼 수 있어요.{' '}
+            {cup ? '경기마다 브라우저별 한 표로 집계하며' : '브라우저별 한 표로 집계하며'} 15초마다 갱신해요.{' '}
             {new Date(data.expires).toLocaleDateString('ko-KR')} 종료
           </small>
         </>
@@ -206,7 +308,17 @@ function Ballot({ id, back }: { id: string; back: () => void }) {
     </>
   );
 }
-function Setup({ initial, open }: { initial: string[]; open: (id: string) => void }) {
+function Setup({
+  initial,
+  open,
+  cupFirst,
+}: {
+  cupFirst?: boolean;
+  initial: string[];
+  open: (id: string) => void;
+}) {
+  const [seed, draw] = useState<string[]>(() => (cupFirst ? startCup(-1).round : []));
+  const [theme, choose] = useState(-1);
   const [cities, set] = useState(() => [...new Set(initial.filter((x) => getCity(x)))].slice(0, 3));
   const [query, search] = useState('');
   const [busy, setBusy] = useState(false);
@@ -221,51 +333,104 @@ function Setup({ initial, open }: { initial: string[]; open: (id: string) => voi
     .slice(0, 6);
   return (
     <>
-      <div className={s.ticket}>
-        <small>GROUP TRIP / {cities.length} OF 3</small>
-        <strong>같이 어디로 갈까요?</strong>
-        <span>도시 2~3곳을 고르고 친구에게 링크를 보내세요.</span>
+      <div className={s.modes}>
+        <button disabled={busy} aria-pressed={!seed.length} onClick={() => draw([])}>
+          일반 투표
+        </button>
+        <button disabled={busy} aria-pressed={!!seed.length} onClick={() => draw(startCup(theme).round)}>
+          친구 월드컵
+        </button>
       </div>
-      <div className={s.row}>
-        {cities.map((id) => (
-          <button
-            key={id}
-            disabled={busy}
-            className={ui.button}
-            aria-label={name(id) + ' 제외'}
-            onClick={() => set(cities.filter((c) => c !== id))}
-          >
-            {name(id)}
-            <X size={15} />
-          </button>
-        ))}
-      </div>
-      {cities.length < 3 && (
+      {seed.length ? (
         <>
-          <input
-            className={ui.input}
-            type="search"
-            aria-label="투표 후보 검색"
-            placeholder="도시 또는 나라 검색"
-            value={query}
-            onChange={(e) => search(e.target.value)}
-          />
+          <div className={s.ticket}>
+            <small>FRIENDS CUP / 8강</small>
+            <strong>우리의 여행지 월드컵</strong>
+            <span>
+              친구와 한 경기씩 투표해요. 개설자가 매 경기 결과를 확정하고 동점이면 진출 도시를 골라요.
+            </span>
+          </div>
           <div className={s.row}>
-            {choices.map((id) => (
+            <select
+              aria-label="월드컵 테마"
+              className={ui.input}
+              disabled={busy}
+              value={theme}
+              onChange={(e) => {
+                const t = Number(e.target.value);
+                choose(t);
+                draw(startCup(t).round);
+              }}
+            >
+              {['모두 섞기', ...themes].map((t, i) => (
+                <option key={t} value={i - 1}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className={s.seeds}>
+            {seed.map((city, i) => (
+              <div key={city}>
+                <Scene id={city} />
+                <b>{name(city)}</b>
+                {i % 2 === 0 && <small>VS</small>}
+              </div>
+            ))}
+          </div>
+          <button disabled={busy} className={ui.button} onClick={() => draw(startCup(theme).round)}>
+            대진 다시 뽑기
+          </button>
+        </>
+      ) : (
+        <>
+          <div className={s.ticket}>
+            <small>GROUP TRIP / {cities.length} OF 3</small>
+            <strong>같이 어디로 갈까요?</strong>
+            <span>도시 2~3곳을 고르고 친구에게 링크를 보내세요.</span>
+          </div>
+          <div className={s.row}>
+            {cities.map((id) => (
               <button
-                className={ui.button}
-                disabled={busy}
                 key={id}
-                onClick={() => {
-                  set([...cities, id]);
-                  search('');
-                }}
+                disabled={busy}
+                className={ui.button}
+                aria-label={name(id) + ' 제외'}
+                onClick={() => set(cities.filter((c) => c !== id))}
               >
-                + {name(id)}
+                {name(id)}
+                <X size={15} />
               </button>
             ))}
-            {!choices.length && '다른 도시를 검색해 주세요.'}
           </div>
+          {cities.length < 3 && (
+            <>
+              <input
+                className={ui.input}
+                type="search"
+                aria-label="투표 후보 검색"
+                placeholder="도시 또는 나라 검색"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              <div className={s.row}>
+                {choices.map((id) => (
+                  <button
+                    className={ui.button}
+                    disabled={busy}
+                    key={id}
+                    onClick={() => {
+                      set([...cities, id]);
+                      search('');
+                    }}
+                  >
+                    + {name(id)}
+                  </button>
+                ))}
+                {!choices.length && '다른 도시를 검색해 주세요.'}
+              </div>
+            </>
+          )}
         </>
       )}
       <small>
@@ -274,11 +439,11 @@ function Setup({ initial, open }: { initial: string[]; open: (id: string) => voi
       </small>
       <button
         className={ui.primary}
-        disabled={busy || cities.length < 2}
+        disabled={busy || (!seed.length && cities.length < 2)}
         onClick={async () => {
           setBusy(true);
           try {
-            const room = await create(cities);
+            const room = await create(seed.length ? seed : cities);
             open(room.id);
           } catch {
             setError(problem);
@@ -287,7 +452,7 @@ function Setup({ initial, open }: { initial: string[]; open: (id: string) => voi
           }
         }}
       >
-        {busy ? '만드는 중…' : '투표 링크 만들기'}
+        {busy ? '만드는 중…' : seed.length ? '월드컵 링크 만들기' : '투표 링크 만들기'}
       </button>
       {error && <p role="alert">{error}</p>}
       {saved.length > 0 && (
@@ -295,7 +460,10 @@ function Setup({ initial, open }: { initial: string[]; open: (id: string) => voi
           <b>최근 투표</b>
           {saved.map((r) => (
             <button key={r.id} className={ui.button} onClick={() => open(r.id)}>
-              {r.owner ? '내가 만든' : '참여 링크'} · {r.cities.map(name).join(' / ')}
+              {r.owner ? '내가 만든' : '참여 링크'} ·{' '}
+              {r.cities.length === 8
+                ? '월드컵 · ' + name(r.cities[0]!) + ' 외 7곳'
+                : r.cities.map(name).join(' / ')}
             </button>
           ))}
         </>
@@ -305,10 +473,12 @@ function Setup({ initial, open }: { initial: string[]; open: (id: string) => voi
 }
 export function Poll({
   initial = [],
+  cupFirst = false,
   invite,
   close,
 }: {
   initial?: string[];
+  cupFirst?: boolean;
   invite?: string;
   close: () => void;
 }) {
@@ -319,22 +489,30 @@ export function Poll({
         {id ? (
           <Ballot id={id} key={id} back={() => open(undefined)} />
         ) : (
-          <Setup initial={initial} open={open} />
+          <Setup cupFirst={cupFirst} initial={initial} open={open} />
         )}
       </div>
     </Dialog>,
     document.body,
   );
 }
-export function PollButton({ initial, story = false }: { initial: string[]; story?: boolean }) {
+export function PollButton({
+  initial,
+  story = false,
+  cupFirst = false,
+}: {
+  cupFirst?: boolean;
+  initial: string[];
+  story?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" className={story ? ui.button : s.launch} onClick={() => setOpen(true)}>
         <UsersRound size={20} />
-        {story ? '이 도시들로 친구 투표' : '친구와 여행지 투표'}
+        {cupFirst ? '친구 월드컵 열기' : story ? '이 도시들로 친구 투표' : '친구와 여행지 투표'}
       </button>
-      {open && <Poll initial={initial} close={() => setOpen(false)} />}
+      {open && <Poll cupFirst={cupFirst} initial={initial} close={() => setOpen(false)} />}
     </>
   );
 }
