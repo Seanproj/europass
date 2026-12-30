@@ -85,3 +85,45 @@ test.describe('친구 초대', () => {
     await expect(page.getByText('종료됐거나 찾을 수 없는 투표예요.')).toBeVisible();
   });
 });
+
+test('친구 월드컵에서 늦게 도착한 표는 다음 경기에 반영하지 않는다', async ({ page }) => {
+  const seed = [
+    'fr-paris',
+    'it-rome',
+    'pt-lisbon',
+    'cz-prague',
+    'gb-london',
+    'it-venice',
+    'gr-santorini',
+    'si-bled',
+  ];
+  const games = [{ cities: seed.slice(0, 2), counts: [2, 1], winner: seed[0] }];
+  let advanced = false;
+  await page.route('**/poll', async (route) => {
+    const req = route.request().postDataJSON();
+    const headers = { 'Access-Control-Allow-Origin': '*' };
+    if (req.action === 'vote') {
+      expect(req.match).toBe(0);
+      advanced = true;
+      return route.fulfill({ headers, status: 409, json: {} });
+    }
+    await route.fulfill({
+      headers,
+      json: {
+        id,
+        cities: advanced ? seed.slice(2, 4) : seed.slice(0, 2),
+        counts: [1, 0],
+        mine: null,
+        expires: Date.now() + 86400000,
+        cup: { seed, games: advanced ? games : [] },
+      },
+    });
+  });
+  await page.goto('/?explore&poll=' + id);
+  const poll = page.getByRole('dialog', { name: title });
+  await expect(poll.getByText(/승리 확정/)).toHaveCount(0);
+  await poll.getByRole('button', { name: /파리/ }).click();
+  await expect(poll.getByText(/최신 결과를 확인/)).toBeVisible();
+  await expect(poll.getByRole('button', { name: /리스본/ })).toHaveAttribute('aria-pressed', 'false');
+  await expect(poll.getByText('15초 결과 영상 만들기')).toHaveCount(0);
+});
