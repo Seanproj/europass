@@ -283,5 +283,6 @@ export async function deleteAllData(db: PassportDB): Promise<void> {
     await db.settings.put({ key: 'badgesSeen', value: [] });
     await db.settings.delete('milestonesSeen');
     await db.settings.delete('explore');
+    await db.settings.delete('friendPolls');
   });
 }

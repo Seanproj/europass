@@ -1,3 +1,4 @@
+import { PollButton } from '../polls/Poll';
 import { preparePhoto } from './framing';
 import { PhotoFrame } from './PhotoFrame';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -400,6 +401,7 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
               ? '공유 목록에서 Instagram 또는 Threads를 선택하세요. 앱이 보이지 않으면 파일을 저장한 뒤 올려 주세요.'
               : 'MP4를 저장한 뒤 Instagram 또는 Threads에서 새 게시물을 열고 영상을 선택하세요.'}
           </p>
+          {isDream && ids.length >= 2 && <PollButton initial={ids} story />}
           <details>
             <summary>영상 장면 확인 · {stops.length}곳</summary>
             {stops.map((stop, i) => (
@@ -636,6 +638,7 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
                 );
               })}
               {!full && !target && picker}
+              {isDream && ids.length >= 2 && <PollButton initial={ids} story />}
               {!film && ids.some((id) => !art[id]) && (
                 <small>전용 모형이 없는 도시는 랜드마크 엽서나 여권으로 표시해요.</small>
               )}

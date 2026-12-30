@@ -33,7 +33,8 @@ export type SettingKey =
   | 'memoryDismissed'
   | 'milestonesSeen'
   | 'lastOpened'
-  | 'explore';
+  | 'explore'
+  | 'friendPolls';
 
 export interface SettingRow<T = unknown> {
   key: SettingKey;
