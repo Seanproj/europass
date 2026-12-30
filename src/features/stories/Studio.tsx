@@ -1,3 +1,5 @@
+import { preparePhoto } from './framing';
+import { PhotoFrame } from './PhotoFrame';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowUp, Check, Download, Film, Pause, Play, Share2, X } from 'lucide-react';
@@ -127,6 +129,7 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
   const postcards = useRef<HTMLDivElement>(null);
   const [hd, setHD] = useState(false);
   const [sound, setSound] = useState(true);
+  const [replaceId, setReplaceId] = useState('');
   const [query, search] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -219,7 +222,12 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
       window.removeEventListener('beforeunload', unload);
     };
   }, [guard]);
+  function resetPicker() {
+    setReplaceId('');
+    search('');
+  }
   function change(next: Stop[]) {
+    resetPicker();
     setDirty(true);
     setStops(next);
     setError('');
@@ -236,20 +244,7 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
     setLoading(true);
     setError('');
     try {
-      const img = await createImageBitmap(blob);
-      try {
-        const canvas = document.createElement('canvas'),
-          scale = Math.min(1, 1920 / Math.max(img.width, img.height));
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-        const jpg = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.91));
-        if (!jpg) throw Error();
-        update(i, { photo: jpg });
-      } finally {
-        img.close();
-      }
+      update(i, await preparePhoto(blob));
     } catch {
       setError('이 사진을 읽지 못했어요. JPG 또는 PNG로 다시 선택해 주세요.');
     } finally {
@@ -291,6 +286,54 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
     : [...new Set([...(isDream ? options : history.map((x) => x.city.id).reverse()), ...options])];
   const available = choices.filter((id) => !ids.includes(id)).slice(0, 6);
   const list = useMemo(() => new Map(history.map((x) => [x.city.id, x])), [history]);
+  const target = stops.find((x) => x.city.id === replaceId);
+  const picker = (
+    <div className={s.picker}>
+      {target && (
+        <div className={s.row}>
+          <b>{target.city.name.ko} 대신 갈 도시</b>
+          <button aria-label="교체 취소" onClick={resetPicker}>
+            <X size={18} />
+          </button>
+        </div>
+      )}
+      <input
+        type="search"
+        className={ui.input}
+        aria-label="영상 도시 검색"
+        placeholder="도시 또는 나라 검색"
+        value={query}
+        onChange={(e) => search(e.target.value)}
+      />
+      {target && (
+        <small>
+          새 도시를 고르면 자막은 유지돼요.{target.photo ? ' 이 장면의 사진은 다시 골라 주세요.' : ''}
+        </small>
+      )}
+      <div className={s.photos}>
+        {available.map((id) => (
+          <button
+            className={ui.button}
+            key={id}
+            onClick={() => {
+              const visit = isDream ? undefined : list.get(id);
+              const city = {
+                city: getCity(id)!,
+                visitId: visit?.visitId,
+                date: visit?.date,
+                caption: target?.caption ?? '',
+              };
+              change(target ? stops.map((x) => (x === target ? city : x)) : [...stops, city]);
+            }}
+          >
+            {target ? '교체 · ' : '+ '}
+            {getCity(id)!.name.ko}
+          </button>
+        ))}
+        {!available.length && '다른 도시를 검색해 주세요.'}
+      </div>
+    </div>
+  );
   const actions = file ? (
     <>
       <button
@@ -316,7 +359,13 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
           className={ui.primary}
           onClick={async () => {
             const result = await shareOrDownload(file, file.name, title || '나의 여행');
-            if (result === 'downloaded') setNotice('MP4 다운로드를 요청했어요.');
+            setNotice(
+              {
+                shared: '기기 공유창에 영상을 전달했어요.',
+                cancelled: '공유를 취소했어요. 완성한 영상은 그대로예요.',
+                downloaded: '공유할 수 없어 MP4 다운로드를 요청했어요.',
+              }[result],
+            );
           }}
         >
           <Share2 size={18} />
@@ -397,6 +446,7 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
                   onClick={() => {
                     if (style === k) return;
                     setDirty(true);
+                    resetPicker();
                     setStyle(k);
                     search('');
                     setError('');
@@ -434,6 +484,15 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
               </p>
             )}
           </div>
+          {!wrap && stops.length > 0 && (
+            <div className={s.route} aria-label="영상 도시 순서">
+              {stops.map((stop, i) => (
+                <span key={stop.city.id}>
+                  {i + 1} · {stop.city.name.ko}
+                </span>
+              ))}
+            </div>
+          )}
           <input
             className={ui.input}
             aria-label="영상 제목"
@@ -468,9 +527,9 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
                 {isDream
                   ? '우승·찜·탐험 카드와 추천 도시를 담았어요.'
                   : '최근 방문 도시부터 담았어요. 도시를 바꿔도 여권 기록은 그대로예요.'}{' '}
-                {full ? '바꾸려면 도시를 먼저 빼세요.' : '순서대로 재생됩니다.'}
+                {'교체할 도시를 고르거나 순서를 바꿀 수 있어요.'}
               </small>
-              {stops.map(({ city, caption, photo: chosen, date, visitId }, i) => {
+              {stops.map(({ city, caption, photo: chosen, date, visitId, frame }, i) => {
                 const days = history.filter((h) => h.city.id === city.id);
                 const existing = visits.find((v) => v.id === visitId)?.photos[0];
                 return (
@@ -500,6 +559,18 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
                         <X size={18} />
                       </button>
                     </div>
+                    <button
+                      className={s.swap}
+                      aria-label={city.name.ko + ' 교체'}
+                      aria-expanded={city.id === replaceId}
+                      onClick={() => {
+                        search('');
+                        setReplaceId(city.id === replaceId ? '' : city.id);
+                      }}
+                    >
+                      도시 교체
+                    </button>
+                    {city.id === replaceId && picker}
                     {film && days.length > 1 && (
                       <select
                         className={ui.input}
@@ -553,44 +624,18 @@ function Editor({ first, close, visits, game }: Props & { visits: Visit[]; game:
                         )}
                       </div>
                     )}
+                    {film && chosen && frame && (
+                      <PhotoFrame
+                        city={city.name.ko}
+                        photo={chosen}
+                        frame={frame}
+                        change={(next) => update(i, { frame: next })}
+                      />
+                    )}
                   </div>
                 );
               })}
-              {!full && (
-                <>
-                  <input
-                    type="search"
-                    className={ui.input}
-                    aria-label="영상 도시 검색"
-                    placeholder="도시 또는 나라 검색"
-                    value={query}
-                    onChange={(e) => search(e.target.value)}
-                  />
-                  <div className={s.photos}>
-                    {available.map((id) => (
-                      <button
-                        className={ui.button}
-                        key={id}
-                        onClick={() => {
-                          change([
-                            ...stops,
-                            {
-                              city: getCity(id)!,
-                              visitId: isDream ? undefined : list.get(id)?.visitId,
-                              date: isDream ? undefined : list.get(id)?.date,
-                              caption: '',
-                            },
-                          ]);
-                          search('');
-                        }}
-                      >
-                        + {getCity(id)!.name.ko}
-                      </button>
-                    ))}
-                    {!available.length && '다른 도시를 검색해 주세요.'}
-                  </div>
-                </>
-              )}
+              {!full && !target && picker}
               {!film && ids.some((id) => !art[id]) && (
                 <small>전용 모형이 없는 도시는 랜드마크 엽서나 여권으로 표시해요.</small>
               )}
