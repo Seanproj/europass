@@ -200,3 +200,13 @@ it('프로필 쓰기 실패 시 방문 쓰기도 전부 취소한다', async () 
   await expect(importBackup(db, bytes)).rejects.toThrow('저장 실패');
   expect(await db.visits.count()).toBe(0);
 });
+
+it('친구 투표의 관리 권한과 익명 키는 백업이나 다른 기기에 복원하지 않는다', async () => {
+  await db.settings.put({ key: 'friendPolls', value: [{ owner: 'private-owner', voter: 'private-voter' }] });
+  const zip = await exportBackup(db);
+  const manifest = new TextDecoder().decode(unzipSync(zip)['backup.json']);
+  expect(manifest).not.toMatch(/friendPolls|private-owner|private-voter/);
+  await deleteAllData(db);
+  await importBackup(db, zip);
+  expect(await db.settings.get('friendPolls')).toBeUndefined();
+});

@@ -1,3 +1,4 @@
+import { Poll, PollButton } from '../polls/Poll';
 import { StoryButton } from '../stories/StoryButton';
 import { Reminder } from './Reminder';
 import { useEffect, useRef, useState } from 'react';
@@ -63,7 +64,7 @@ function Card({ id, tag, rare = false }: { id: string; tag: string; rare?: boole
   );
 }
 
-export default function Explore() {
+export default function Explore({ invite }: { invite?: string }) {
   const [page, setPage] = useState<Page>('home');
   const [tab, setTab] = useState(0);
   const [selected, select] = useState('');
@@ -218,6 +219,9 @@ export default function Explore() {
         if (e.key === 'Escape') back();
       }}
     >
+      {invite && (
+        <Poll key={invite} invite={invite} close={() => navigate({ kind: 'explore' }, { replace: true })} />
+      )}
       <div className={s.inner}>
         <header>
           <button onClick={back} aria-label="뒤로">
@@ -340,6 +344,7 @@ export default function Explore() {
                       </div>
                       <ChevronRight />
                     </button>
+                    <PollButton initial={[...g.favorites, ...g.winners]} />
                     <StoryButton />
                     <Shortcuts g={g} open={change} />
                     <p className={s.note}>

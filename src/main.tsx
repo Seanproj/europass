@@ -60,6 +60,8 @@ async function startScreen() {
   const today = todayISO();
   const ui = useUI.getState();
   const s = { onboarded: introSeen(), hasVisits: visits.length > 0, hasProfile: !!profile };
+  // 초대 링크는 바로 열고 정식 첫 방문 안내는 다음에 보여준다.
+  if (ui.route.kind === 'explore' && ui.route.poll) return;
   if (shouldShowIntro(s)) {
     useUI.setState({ intro: true });
   } else {

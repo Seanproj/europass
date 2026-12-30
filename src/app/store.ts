@@ -10,7 +10,7 @@ export const SHEET_SNAPS: SheetSnap[] = ['peek', 'half', 'full'];
 /** 시트 안의 화면: 홈 → 국가 상세 → 도시 상세. URL 쿼리와 브라우저 뒤로가기는 nav.ts가 맞춘다 */
 export type Route =
   | { kind: 'home' }
-  | { kind: 'explore' }
+  | { kind: 'explore'; poll?: string }
   | { kind: 'country'; code: string }
   | { kind: 'city'; id: string }
   /** 전체 화면 프로필 페이지. 아래 시트는 홈 상태로 둔다 */

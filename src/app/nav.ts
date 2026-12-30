@@ -7,7 +7,8 @@ import { HANDLE_RE } from '../cloud/types';
 export function routeFromSearch(search: string): Route {
   const q = new URLSearchParams(search);
   if (q.has('profile')) return { kind: 'profile' };
-  if (q.has('explore')) return { kind: 'explore' };
+  if (q.has('explore'))
+    return q.has('poll') ? { kind: 'explore', poll: q.get('poll') || 'invalid' } : { kind: 'explore' };
   const handle = q.get('u')?.toLowerCase();
   if (handle && HANDLE_RE.test(handle)) return { kind: 'public', handle };
   // 연말 결산은 디버그용으로 ?wrap=2026처럼 언제든 열 수 있다
@@ -24,7 +25,7 @@ export function searchFromRoute(r: Route): string {
   if (r.kind === 'city') return `?city=${encodeURIComponent(r.id)}`;
   if (r.kind === 'country') return `?country=${r.code}`;
   if (r.kind === 'profile') return '?profile';
-  if (r.kind === 'explore') return '?explore';
+  if (r.kind === 'explore') return r.poll ? '?explore&poll=' + encodeURIComponent(r.poll) : '?explore';
   if (r.kind === 'wrap') return `?wrap=${r.year}`;
   if (r.kind === 'public') return `?u=${r.handle}`;
   return '';

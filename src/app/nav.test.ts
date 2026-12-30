@@ -61,3 +61,10 @@ describe('시트 내비게이션', () => {
     expect(useUI.getState().route).toEqual(HOME);
   });
 });
+
+it('친구 투표 초대 주소에서 불필요한 쿼리를 제외하고 투표 번호만 유지한다', () => {
+  const poll = '5cd590ce-d19b-4ab0-8bbc-07fdc5a5cc83';
+  const route = routeFromSearch('?explore&poll=' + poll + '&note=private');
+  expect(route).toEqual({ kind: 'explore', poll });
+  expect(searchFromRoute(route)).toBe('?explore&poll=' + poll);
+});
